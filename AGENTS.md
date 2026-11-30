@@ -131,12 +131,20 @@ arrive as PRs instead of waiting for someone to notice, or is a hand-managed pin
   the jobs running the tool tests or the evals use it, and that every workflow runs on the same pinned
   Ubuntu.
 - **Hand-managed pins** (Node's major line, the runner's Ubuntu release, `zod` up to xmcp's copy,
-  `@gleanwork/mcp-server-tester` while `patches/` patches it) carry their reason next to them (an `ignore` entry in
+  `@gleanwork/mcp-server-tester` while `patches/` patches it, `MCP_PUBLISHER_VERSION` in `mcp-registry.yml`) carry their reason next to them (an `ignore` entry in
   `dependabot.yml`, or a comment), and `src/core/dependency-pins.test.ts` keeps the ones it can in sync.
 - **Fix advisories by upgrading.** `audit-ci --high --skip-dev` gates CI. If no fixed version exists, an allowlist
   entry names the advisory, why it does not apply, and when to revisit it.
 - **Actions pinned to a commit SHA**, with the version in a comment (`uses: actions/checkout@<sha> # v7`).
   Dependabot updates both.
+
+## Releasing
+
+A release bumps `version` in `package.json`, `manifest.json` and `server.json` (both `version` fields) together;
+`src/core/release-metadata.test.ts` fails if they differ. After the npm package is published, pushing the `vX.Y.Z`
+tag runs `.github/workflows/mcp-registry.yml`, which waits for the version on npm and publishes `server.json` to the
+official MCP registry with GitHub OIDC (no secret). To publish a version the registry missed, run that workflow by
+hand on `main`; it skips versions the registry already lists.
 
 ## Docker image size
 
