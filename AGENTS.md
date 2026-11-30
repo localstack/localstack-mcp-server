@@ -131,12 +131,20 @@ arrive as PRs instead of waiting for someone to notice, or is a hand-managed pin
   the jobs running the tool tests or the evals use it, and that every workflow runs on the same pinned
   Ubuntu.
 - **Hand-managed pins** (Node's major line, the runner's Ubuntu release, `zod` up to xmcp's copy,
-  `@gleanwork/mcp-server-tester` while `patches/` patches it) carry their reason next to them (an `ignore` entry in
+  `@gleanwork/mcp-server-tester` while `patches/` patches it, `MCP_PUBLISHER_VERSION` in `mcp-registry.yml`) carry their reason next to them (an `ignore` entry in
   `dependabot.yml`, or a comment), and `src/core/dependency-pins.test.ts` keeps the ones it can in sync.
 - **Fix advisories by upgrading.** `audit-ci --high --skip-dev` gates CI. If no fixed version exists, an allowlist
   entry names the advisory, why it does not apply, and when to revisit it.
 - **Actions pinned to a commit SHA**, with the version in a comment (`uses: actions/checkout@<sha> # v7`).
   Dependabot updates both.
+
+## Releasing
+
+A release bumps `version` in `package.json`, `manifest.json` and `server.json` (both `version` fields) together;
+`src/core/release-metadata.test.ts` fails if they differ. After the npm package is published, pushing the `vX.Y.Z`
+tag runs `.github/workflows/mcp-registry.yml`, which waits for the version on npm and publishes `server.json` to the
+official MCP registry with GitHub OIDC (no secret). To publish a version the registry missed, run that workflow by
+hand on `main`; it skips versions the registry already lists.
 
 ## Docker image size
 
@@ -356,6 +364,7 @@ row once it ships.
 | Filter the IAM policy summary by trace (or time range), so a run's policies don't mix with earlier requests | Not implemented: the summary is global and can only be cleared. | `get-auto-derived-iam-policies` |
 | Say on the App Inspector events page when IAM events are hidden by the license (as spans do with `iam_errors_suppressed`) | Not implemented: the events routes return an empty list, so a tool has to probe one span. | `list-iam-denials`, `explain-iam` |
 | Compare suggested policies with deployed ones: permissions to add and permissions granted but unused, per ARN | Not implemented. | IAM job 3 |
+| Document the resource listing (`GET /_localstack/resources`, NDJSON, optional `services`, or `account` with `region`) in the OpenAPI spec | LocalStack removed `GET /_localstack/pods/state/metamodel`, which `inspect` used, and names this listing as its replacement. lstk's `status` command depends on it; neither the spec nor the docs name it. Its response is described in `src/lib/localstack/state-inspect.logic.ts`. | `localstack-state-management` `inspect` (allowed under the rule 4 exception) |
 | Document App Inspector's status route (`GET`/`PUT /_localstack/appinspector/status`) in its OpenAPI spec | Not in `/_localstack/appinspector/v1/openapi.yaml`. lstk's `inspect` command uses it too. | `get-status`, `set-status` (allowed under the rule 4 exception) |
 | Presentation fields for IAM: a display name, the services and the action count per policy summary entry; the principal kind (ARN, service, account) on suggestion hints; the statements a decision names, resolved | Not implemented. Until it ships, show the ARN, the type and the policy JSON, name statement positions without resolving them, and word hints for any kind of caller. | `explain-iam`, `get-auto-derived-iam-policies` |
 | List one run's denials: a trace filter on the events routes (events carry no trace id) | Not implemented. Until then, `list-iam-denials` lists all traces and offers `newer_than` for new denials only. | `list-iam-denials` |
