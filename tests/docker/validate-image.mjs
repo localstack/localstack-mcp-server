@@ -183,8 +183,8 @@ const hasAwsCreds = () =>
   ) &&
   Boolean(
     process.env.AWS_REPLICATOR_SOURCE_REGION_NAME ||
-      process.env.AWS_DEFAULT_REGION ||
-      process.env.AWS_REGION
+    process.env.AWS_DEFAULT_REGION ||
+    process.env.AWS_REGION
   );
 
 function gracefulProGate(result) {
@@ -475,6 +475,7 @@ async function main() {
         !reset.isError &&
         !imported.isError &&
         /State Exported/i.test(exported.text) &&
+        inspected.text.includes(bucket) &&
         afterImport.text.includes(bucket);
       recordToolResult(
         "state",

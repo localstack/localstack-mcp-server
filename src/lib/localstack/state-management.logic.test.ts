@@ -3,8 +3,6 @@ import os from "os";
 import path from "path";
 import {
   buildStateAnalyticsArgs,
-  filterInspectServices,
-  formatInspectResult,
   normalizeServices,
   validateStateManagementArgs,
 } from "../../tools/localstack-state-management";
@@ -83,46 +81,6 @@ describe("localstack-state-management", () => {
       });
       expect(JSON.stringify(analyticsArgs)).not.toContain("/tmp/customer-state.zip");
       expect(JSON.stringify(analyticsArgs)).not.toContain("lambda");
-    });
-  });
-
-  describe("filterInspectServices", () => {
-    it("filters account-scoped inspect data to selected services", () => {
-      const filtered = filterInspectServices(
-        {
-          "000000000000": {
-            s3: { buckets: ["test"] },
-            lambda: { functions: ["fn"] },
-            sqs: { queues: ["q"] },
-          },
-        },
-        ["s3", "sqs"]
-      );
-
-      expect(filtered).toEqual({
-        "000000000000": {
-          s3: { buckets: ["test"] },
-          sqs: { queues: ["q"] },
-        },
-      });
-    });
-  });
-
-  describe("formatInspectResult", () => {
-    it("returns filtered JSON markdown for selected services", () => {
-      const result = formatInspectResult(
-        {
-          "000000000000": {
-            s3: { buckets: ["test"] },
-            lambda: { functions: ["fn"] },
-          },
-        },
-        ["s3"]
-      );
-
-      expect(result.content[0].text).toContain("LocalStack State Inspect");
-      expect(result.content[0].text).toContain('"s3"');
-      expect(result.content[0].text).not.toContain('"lambda"');
     });
   });
 });

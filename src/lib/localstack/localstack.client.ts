@@ -4,6 +4,7 @@ import {
   LOCALSTACK_BASE_URL,
 } from "../../core/config";
 import { httpClient, HttpError } from "../../core/http-client";
+import { type DeployedResource, parseResourcesNdjson, resourcesQuery } from "./state-inspect.logic";
 
 export type ApiResult<T> =
   { success: true; data: T } | { success: false; message: string; statusCode?: number };
@@ -286,23 +287,18 @@ export class StateManagementApiClient {
     return { success: true, data: undefined };
   }
 
-  async inspectState(): Promise<ApiResult<unknown>> {
+  /** Deployed resources, from the undocumented `GET /_localstack/resources` (see state-inspect.logic.ts) */
+  async inspectState(services: string[] = []): Promise<ApiResult<DeployedResource[]>> {
+    const result = await this.requestResponse(`/_localstack/resources${resourcesQuery(services)}`, {
+      method: "GET",
+    });
+    if (!result.success) return result;
     try {
-      const data = await httpClient.request<unknown>("/_localstack/pods/state/metamodel", {
-        method: "GET",
-      });
-      return { success: true, data };
+      return { success: true, data: parseResourcesNdjson(await result.data.text()) };
     } catch (error) {
-      if (error instanceof HttpError) {
-        return {
-          success: false,
-          message: error.body || error.message,
-          statusCode: error.status,
-        };
-      }
       return {
         success: false,
-        message: `Failed to communicate with LocalStack State Management API: ${error instanceof Error ? error.message : "Unknown error"}`,
+        message: `LocalStack returned an unexpected resource listing: ${error instanceof Error ? error.message : "Unknown error"}`,
       };
     }
   }

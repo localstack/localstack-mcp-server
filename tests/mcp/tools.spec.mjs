@@ -202,10 +202,15 @@ test.describe("tools against a running LocalStack", () => {
     await refused("update", /not allowed/);
   });
 
-  test("state-management: shows S3 state", async ({ mcp }) => {
-    const state = await call(mcp, "localstack-state-management", { action: "inspect" });
+  test("state-management: lists the deployed bucket", async ({ mcp }) => {
+    const state = await call(mcp, "localstack-state-management", {
+      action: "inspect",
+      services: "s3",
+    });
     expect(state).toContain("## LocalStack State Inspect");
-    expect(state).toMatch(/\bs3\b/i);
+    expect(state).toMatch(
+      new RegExp(`^\\| AWS::S3::Bucket \\| ${BUCKET} \\| global \\| \\d{12} \\|$`, "m")
+    );
   });
 
   test("app-inspector: lists traces of the deploy", async ({ mcp }) => {
