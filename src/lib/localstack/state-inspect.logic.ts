@@ -3,9 +3,8 @@ import { escapeText } from "../iam/iam-explain.logic";
 
 /**
  * `GET /_localstack/resources` (optionally `?services=s3,sqs`) lists the resources deployed in the running
- * LocalStack. It is undocumented (see "Gaps in LocalStack" in AGENTS.md); this describes what it returns, from
- * observed responses: `application/x-ndjson`, one JSON object per line, each mapping one resource type to its
- * resources. A type with no resources is left out.
+ * LocalStack as `application/x-ndjson`: one JSON object per line, each mapping one resource type to its resources.
+ * A type with no resources is left out.
  *
  *   {"AWS::S3::Bucket": [{"region_name": "global", "account_id": "000000000000",
  *                         "resource_type": "AWS::S3::Bucket", "id": "my-bucket"}]}

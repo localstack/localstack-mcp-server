@@ -287,7 +287,7 @@ export class StateManagementApiClient {
     return { success: true, data: undefined };
   }
 
-  /** Deployed resources, from the undocumented `GET /_localstack/resources` (see state-inspect.logic.ts) */
+  /** Deployed resources, from `GET /_localstack/resources` (see state-inspect.logic.ts) */
   async inspectState(services: string[] = []): Promise<ApiResult<DeployedResource[]>> {
     const result = await this.requestResponse(`/_localstack/resources${resourcesQuery(services)}`, {
       method: "GET",
