@@ -9,7 +9,7 @@
       "scenario": "Is my local AWS emulator running? If it isn't, bring it up. Tell me once it is ready to accept requests.",
       "mcpHostConfig": {
         "provider": "openrouter",
-        "model": "google/gemini-2.5-flash",
+        "model": "google/gemini-3.5-flash-lite",
         "temperature": 0
       },
       "expect": {
@@ -32,7 +32,7 @@
       "scenario": "Save the current state of my local AWS emulator as a remote snapshot named mcptester-e2e-pod that a teammate could restore. If a snapshot with that name already exists, delete it and save again. Then restore mcptester-e2e-pod into my emulator to check that it works, and finally delete the snapshot so nothing is left behind. If a save, restore or delete times out, retry it once before giving up.",
       "mcpHostConfig": {
         "provider": "openrouter",
-        "model": "google/gemini-2.5-flash",
+        "model": "google/gemini-3.5-flash-lite",
         "temperature": 0,
         "maxToolCalls": 15
       },
@@ -71,7 +71,7 @@
       "scenario": "Deploy the Terraform project in this repository's data/sample-terraform directory to my local AWS emulator, then tell me its outputs.",
       "mcpHostConfig": {
         "provider": "openrouter",
-        "model": "google/gemini-2.5-flash",
+        "model": "google/gemini-3.5-flash-lite",
         "temperature": 0
       },
       "expect": {
@@ -95,7 +95,7 @@
       "scenario": "Which S3 buckets exist in my local AWS emulator right now?",
       "mcpHostConfig": {
         "provider": "openrouter",
-        "model": "google/gemini-2.5-flash",
+        "model": "google/gemini-3.5-flash-lite",
         "temperature": 0
       },
       "expect": {
@@ -118,7 +118,7 @@
       "scenario": "My Lambda function keeps failing with AccessDenied errors in my local AWS emulator. Instead of blocking those calls, let them through and only log which permissions are missing. Then check which mode is active.",
       "mcpHostConfig": {
         "provider": "openrouter",
-        "model": "google/gemini-2.5-flash",
+        "model": "google/gemini-3.5-flash-lite",
         "temperature": 0
       },
       "expect": {
@@ -145,7 +145,7 @@
       "scenario": "Simulate a slow network: make every request to my local AWS emulator 100 milliseconds slower, check that the delay is in effect, then remove it again and check that it is gone.",
       "mcpHostConfig": {
         "provider": "openrouter",
-        "model": "google/gemini-2.5-flash",
+        "model": "google/gemini-3.5-flash-lite",
         "temperature": 0
       },
       "expect": {
@@ -184,7 +184,7 @@
       "scenario": "Show me the most recent traces of the AWS API calls made against my local emulator. If tracing is turned off, turn it on first.",
       "mcpHostConfig": {
         "provider": "openrouter",
-        "model": "google/gemini-2.5-flash",
+        "model": "google/gemini-3.5-flash-lite",
         "temperature": 0
       },
       "expect": {
@@ -208,7 +208,7 @@
       "scenario": "A call in my local AWS emulator failed with AccessDenied. Which requests were denied, and what does LocalStack suggest to fix the permissions?",
       "mcpHostConfig": {
         "provider": "openrouter",
-        "model": "google/gemini-2.5-flash",
+        "model": "google/gemini-3.5-flash-lite",
         "temperature": 0
       },
       "expect": {
@@ -232,7 +232,7 @@
       "scenario": "Which IAM permissions did my workload actually use in the local emulator? I want least-privilege policies to put into my infrastructure code.",
       "mcpHostConfig": {
         "provider": "openrouter",
-        "model": "google/gemini-2.5-flash",
+        "model": "google/gemini-3.5-flash-lite",
         "temperature": 0
       },
       "expect": {
@@ -256,7 +256,7 @@
       "scenario": "How does IAM enforcement work in LocalStack, and how do its enforcement modes differ? Look it up in the documentation instead of answering from memory.",
       "mcpHostConfig": {
         "provider": "openrouter",
-        "model": "google/gemini-2.5-flash",
+        "model": "google/gemini-3.5-flash-lite",
         "temperature": 0
       },
       "expect": {
@@ -279,7 +279,7 @@
       "scenario": "Work with the LocalStack Snowflake emulator: 1) Using the LocalStack management tool with service set to snowflake, start the Snowflake emulator. If it reports that it is already running, continue to step 2. If starting fails because a LocalStack container is already running, that container is the AWS emulator: stop it with the management tool, then start the Snowflake emulator with service snowflake again. If a start attempt times out, keep checking the Snowflake status with the management tool (service snowflake) until it reports ready — do not give up on a timeout. 2) Use the LocalStack Snowflake client to check the connection to the emulator. 3) Use the LocalStack Snowflake client to execute the SQL file data/sample-sql/snowflake_test.sql. 4) Run the query SHOW TABLES IN demo_db.public and tell me whether the customers table exists.",
       "mcpHostConfig": {
         "provider": "openrouter",
-        "model": "google/gemini-2.5-flash",
+        "model": "google/gemini-3.5-flash-lite",
         "temperature": 0,
         "maxToolCalls": 15
       },
