@@ -70,6 +70,10 @@
     "localstack",
     "aws",
     "local-development",
-    "local-testing"
+    "local-testing",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "ai-agents"
   ]
 }
