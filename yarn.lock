@@ -1420,17 +1420,17 @@
   dependencies:
     playwright "1.65.1"
 
-"@posthog/core@^1.69.1":
-  version "1.69.2"
-  resolved "https://registry.yarnpkg.com/@posthog/core/-/core-1.69.2.tgz#3f65b803138e483cf472a9d1f236f7e99c330358"
-  integrity sha512-toMfPKklwLW+a4ZY3/EzM3GNMVXmk2ylGb8NPJXRH4igXMoI8wgNL2jqXOiglWAXqFBLZGYFN1oQx6LVmUTxTg==
+"@posthog/core@^1.69.2":
+  version "1.69.9"
+  resolved "https://registry.yarnpkg.com/@posthog/core/-/core-1.69.9.tgz#071e473765d9871b34bb1d9816df4fcea86b2206"
+  integrity sha512-MX4mYFHDSd7axg10IqcK3ZNrFis2U+ESdEupM+aGxhYgUhf/gNKdWzZWEbkl4oqJhx1rZBF+/rmt+exuqx/cKQ==
   dependencies:
-    "@posthog/types" "^1.427.0"
+    "@posthog/types" "^1.428.0"
 
-"@posthog/types@^1.427.0":
-  version "1.427.1"
-  resolved "https://registry.yarnpkg.com/@posthog/types/-/types-1.427.1.tgz#136b3897f8b8d3f05aff0671b2bcf2e8a723b0cf"
-  integrity sha512-Kx9hWf6Au64CrBLafscANAeswkRFUMs4zlU9/gwB2Hf/9ggU9YNjbw/MQA5tt7cbzTCkh+4fNIPjQeJz7/j63w==
+"@posthog/types@^1.428.0":
+  version "1.428.0"
+  resolved "https://registry.yarnpkg.com/@posthog/types/-/types-1.428.0.tgz#8018cfe956c3a89b4d3707bbc37ecf19cbde6d9a"
+  integrity sha512-L/sVni5NqCy1bgXvHPQo5bQiTRY5OHMxKU2m4dN8GyrjoHn1+c/zpQXauS7kBhVjVgr4F6kHfBTx3WKSnQnfrQ==
 
 "@protobufjs/aspromise@^1.1.1", "@protobufjs/aspromise@^1.1.2":
   version "1.1.2"
@@ -1886,9 +1886,9 @@
   integrity sha512-UycprH3T6n3jH0k44NHMa7pnFHGu/N05MjojYr+Mc6I7obkoLIJujSWwin1pCvdy/eOxrI/l3uDLQsmcrOb4ug==
 
 "@xmcp-dev/compiler@^1.9.0":
-  version "1.12.0"
-  resolved "https://registry.yarnpkg.com/@xmcp-dev/compiler/-/compiler-1.12.0.tgz#d5e0dfed9b7a668b6933cfc90de0a49aa4ae1f32"
-  integrity sha512-TpzwZjx1rEBPd2b06dertBjTNLw0AA9pzKw0EwQ7bAe+qTeZkiVZGGxjzeMQYxtZ86cQUK1X5XrZmVbStQwIOg==
+  version "1.13.3"
+  resolved "https://registry.yarnpkg.com/@xmcp-dev/compiler/-/compiler-1.13.3.tgz#f7467dd08dec8fc51def51d0e66c1842773c69bf"
+  integrity sha512-9U3huzian1t79q9oKTRDbeI0FUnPRuxWxwX2shkBFggCBB8IsnANuDpZOTzJkRDMZesnjguVMyjiPC+vTKnuSQ==
   dependencies:
     "@rspack/core" "^2.3.2"
     postcss-loader "^8.2.1"
@@ -4675,12 +4675,12 @@ postcss-loader@^8.2.1:
     jiti "^2.5.1"
     semver "^7.6.2"
 
-posthog-node@6.0.3:
-  version "6.0.3"
-  resolved "https://registry.yarnpkg.com/posthog-node/-/posthog-node-6.0.3.tgz#a6b3d7c64f5892b9ce8974e2048cac1dd158ca2e"
-  integrity sha512-nRYHLGCHPya5srUmBETjtcg6rfopsTpCesjRsDKB1oXlbFNmn7z5n0Hu1x60czJr8kGkOysynaoNCogBZCXQhQ==
+posthog-node@6.0.6:
+  version "6.0.6"
+  resolved "https://registry.yarnpkg.com/posthog-node/-/posthog-node-6.0.6.tgz#40cef579963b2d7f5ab48871c3153f3e8a23ea59"
+  integrity sha512-7FMMQ4fk4Uqg/w2zpKVS8/Yv0doIz0HRcWML4WhxDTqqkS7eyXCvfGUuh+wLJbWYvdSm/7QNu9eeL31++G/dOw==
   dependencies:
-    "@posthog/core" "^1.69.1"
+    "@posthog/core" "^1.69.2"
 
 prettier@^3.9.10:
   version "3.10.1"
@@ -5583,9 +5583,9 @@ wsl-utils@^0.1.0:
     is-wsl "^3.1.0"
 
 xmcp@^1.9.0:
-  version "1.12.1"
-  resolved "https://registry.yarnpkg.com/xmcp/-/xmcp-1.12.1.tgz#7ab19b1406e58f182d1c01db88b3644544fd8e17"
-  integrity sha512-6oUWYoQ0lrwUZwxNbW80X3xWTW3JOVk2jn8tmryyewElVwJJ7eB7gspENTC3JmWG33BvdvPXUercC6AwTyYdBg==
+  version "1.13.3"
+  resolved "https://registry.yarnpkg.com/xmcp/-/xmcp-1.13.3.tgz#fb6e510ed3eafb629677b3c54fab6bad2df66075"
+  integrity sha512-eRZXN2WfyXf5QeijlJpCDpIJ29k7RgWw8IxXomHxTinqXRrRoYhFhyVIK7Tbe5F98Nqx8uEtJyuxxIDZ5s16Ng==
 
 xml-naming@^0.3.0:
   version "0.3.0"
