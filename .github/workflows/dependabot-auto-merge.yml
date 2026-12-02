@@ -41,7 +41,7 @@ jobs:
       - name: Approve
         if: steps.meta.outputs.update-type != 'version-update:semver-major'
         env:
-          GH_TOKEN: ${{ secrets.LOCALSTACK_BOT_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_TOKEN_OPEN_NEW_PR }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: gh pr review "$PR_URL" --approve
 
@@ -49,6 +49,6 @@ jobs:
       - name: Enable auto-merge
         if: steps.meta.outputs.update-type != 'version-update:semver-major'
         env:
-          GH_TOKEN: ${{ secrets.LOCALSTACK_BOT_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_TOKEN_OPEN_NEW_PR }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: gh pr merge "$PR_URL" --auto --squash
