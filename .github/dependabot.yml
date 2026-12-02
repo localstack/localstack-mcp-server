@@ -1,12 +1,99 @@
 version: 2
+# Every entry waits 7 days after a release before proposing it (cooldown), so a broken or
+# compromised release has time to be yanked. Security updates are not delayed.
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       npm-minor-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # xmcp's runtime inlines its own zod (4.6.x in xmcp 1.9) to turn tool
+      # schemas into JSON Schema; zod schemas newer than that copy can break the
+      # converter and tools/list fails. Bump zod by hand, at most to xmcp's copy.
+      - dependency-name: zod
+        update-types:
+          - version-update:semver-minor
+      # patches/ holds a patch for this exact version, and patch-package fails the install in CI
+      # when it no longer applies. Bump it by hand and redo or drop the patch.
+      - dependency-name: "@gleanwork/mcp-server-tester"
+
+  # CLIs inside the Docker image (aws-cdk, lstk), the CDK sample app that CI deploys with them, and the
+  # coding agent the agentic eval runs (Claude Code).
+  - package-ecosystem: npm
+    directories:
+      - /docker/tools/npm
+      - /data/sample-cdk
+      - /evals/agentic/tools
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      image-npm-minor-patch:
+        update-types:
+          - minor
+          - patch
+
+  # Python CLIs inside the Docker image: one uv project per CLI (their `rich` pins conflict).
+  # Each pyproject.toml sets `exclude-newer = "1 week"`, which the 7-day cooldown matches
+  # (https://docs.astral.sh/uv/guides/integration/dependabot/).
+  - package-ecosystem: uv
+    directories:
+      - /docker/tools/sam
+      - /docker/tools/snowflake
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      image-uv-minor-patch:
+        update-types:
+          - minor
+          - patch
+
+  # FROM lines in the Dockerfile: node, hashicorp/terraform, astral-sh/uv and amazon/aws-cli.
+  # Releases wait 30 days: amazon/aws-cli ships almost daily, and each bump makes users pull its
+  # layer again. The docker ecosystem has no per-SemVer cooldown and one entry cannot set one per
+  # image, so the other images wait as long. Security updates are never delayed.
+  - package-ecosystem: docker
+    directories:
+      - /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 30
+    open-pull-requests-limit: 5
+    groups:
+      docker-minor-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # Node's major follows `node-version` in the workflows and esbuild's --target in
+      # package.json; move all of them together by hand (src/core/dependency-pins.test.ts).
+      - dependency-name: node
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-patch:
         update-types:
           - minor
           - patch

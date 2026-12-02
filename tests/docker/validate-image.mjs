@@ -185,8 +185,8 @@ const hasAwsCreds = () =>
   ) &&
   Boolean(
     process.env.AWS_REPLICATOR_SOURCE_REGION_NAME ||
-      process.env.AWS_DEFAULT_REGION ||
-      process.env.AWS_REGION
+    process.env.AWS_DEFAULT_REGION ||
+    process.env.AWS_REGION
   );
 
 function gracefulProGate(result) {
@@ -345,7 +345,7 @@ async function main() {
 
   // 5b. Readiness gate — after a cold start the container reports "running" before
   // every service accepts connections. A well-behaved client waits for readiness;
-  // poll a trivial awslocal call until it succeeds before exercising services.
+  // poll a trivial AWS CLI call until it succeeds before exercising services.
   if (!SKIP.has("start") && (!SKIP.has("aws") || !SKIP.has("deploy"))) {
     const ready = await callToolUntil(
       "localstack-aws-client",
@@ -357,7 +357,7 @@ async function main() {
     );
   }
 
-  // 6. aws-client — validates docker exec of awslocal inside the LS container
+  // 6. aws-client — validates the image's AWS CLI through lstk aws
   if (!SKIP.has("aws")) {
     try {
       const mb = await callTool(
@@ -369,10 +369,33 @@ async function main() {
       const ok = !mb.isError && !ls.isError && /harness-test-bucket/.test(ls.text);
       record(
         "aws",
-        "localstack-aws-client (awslocal s3 mb + ls)",
+        "localstack-aws-client (lstk aws s3 mb + ls)",
         ok,
         `mb: ${snip(mb.text, 120)} | ls: ${snip(ls.text, 200)}`
       );
+
+      // A presigned URL must open where the user is, not name the container's way to the
+      // gateway (host.docker.internal). The harness runs on the host, like the user.
+      const presign = await callTool(
+        "localstack-aws-client",
+        { command: "s3 presign s3://harness-test-bucket/missing-key" },
+        60000
+      );
+      let presignOk = false;
+      let presignDetail = snip(presign.text, 200);
+      if (!presign.isError) {
+        const url = presign.text.trim();
+        try {
+          const response = await fetch(url);
+          // The key does not exist: LocalStack answering for the bucket is enough.
+          presignOk =
+            /^http:\/\/localhost\.localstack\.cloud:/.test(url) && response.status === 404;
+          presignDetail = `${snip(url, 80)} -> ${response.status}`;
+        } catch (e) {
+          presignDetail = `${snip(url, 80)} -> ${e.message}`;
+        }
+      }
+      record("aws", "localstack-aws-client s3 presign opens on the host", presignOk, presignDetail);
     } catch (e) {
       record("aws", "aws-client", false, String(e.message));
     }
@@ -454,6 +477,7 @@ async function main() {
         !reset.isError &&
         !imported.isError &&
         /State Exported/i.test(exported.text) &&
+        inspected.text.includes(bucket) &&
         afterImport.text.includes(bucket);
       recordToolResult(
         "state",

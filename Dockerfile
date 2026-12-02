@@ -1,6 +1,21 @@
 # syntax=docker/dockerfile:1
 
-FROM node:22-bookworm-slim AS builder
+# Every tool version in this image comes from a file Dependabot updates (.github/dependabot.yml):
+#   node, terraform        FROM lines below                    (docker)
+#   aws-cli (v2)           FROM line below                     (docker)
+#   aws-cdk, lstk          docker/tools/npm/package-lock.json  (npm)
+#   uv                     FROM line below                     (docker)
+#   aws-sam-cli            docker/tools/sam/uv.lock            (uv)
+#   snowflake-cli          docker/tools/snowflake/uv.lock      (uv)
+#   dockerode & co.        yarn.lock                           (npm, same lock as CI)
+# The host-tools stage hands the same terraform, uv and AWS CLI to CI jobs that run on the host.
+# Debian packages (python3, git, curl) come with the node image's bookworm base.
+# Both node FROM lines must stay identical, and their major must match `node-version` in the
+# workflows; src/core/dependency-pins.test.ts checks this.
+
+# The builder only emits platform-independent JS (dist/), so it runs on the build host's
+# platform. A multi-arch build then compiles once instead of once per platform under QEMU.
+FROM --platform=$BUILDPLATFORM node:22.23.5-bookworm-slim AS builder
 WORKDIR /app
 
 COPY package.json yarn.lock ./
@@ -8,62 +23,107 @@ RUN yarn install --frozen-lockfile
 COPY . .
 RUN yarn build
 
-FROM node:22-bookworm-slim AS runtime
+# Terraform's official image ships a static binary, so it runs on Debian as well.
+FROM hashicorp/terraform:1.17.2 AS terraform
+
+# AWS's official image of the AWS CLI v2. Its installation under /usr/local/aws-cli is
+# self-contained (frozen Python, built for an old glibc), so it runs on Debian as well.
+# Trimmed here, before the COPYs, so the 35 MB never reach a layer: the per-service examples
+# only feed `aws <cmd> help` (which still needs the top-level global_*.rst), and aws_completer
+# only shell Tab completion. The models stay uncompressed: this CLI cannot read .json.gz.
+FROM amazon/aws-cli:2.39.3 AS awscli
+RUN cd /usr/local/aws-cli/v2/current \
+ && find dist/awscli/examples -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} + \
+ && rm -f dist/aws_completer bin/aws_completer
+
+# uv installs the Python CLIs below; it is mounted at build time and not part of the image.
+FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
+
+# Terraform, uv and the AWS CLI for CI jobs that run on the host, at the image's versions
+# (.github/actions/host-tools): docker build --target host-tools --output type=local,dest=DIR .
+FROM scratch AS host-tools
+COPY --from=terraform /bin/terraform /
+COPY --from=uv /uv /uvx /
+COPY --from=awscli /usr/local/aws-cli/v2/current/ /aws-cli/
+
+FROM node:22.23.5-bookworm-slim AS runtime
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONDONTWRITEBYTECODE=1 \
-    PATH="/opt/venv/bin:${PATH}"
+    UV_PYTHON_DOWNLOADS=0 \
+    UV_LINK_MODE=copy
 
+# python3 and python3-pip also serve `sam build` for Python functions (Debian's Python 3.11;
+# other Python runtimes need `sam build --use-container`). mandoc renders `aws … help`.
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends ca-certificates curl gnupg unzip git \
-      python3 python3-pip python3-venv; \
-    install -m 0755 -d /usr/share/keyrings; \
-    curl -fsSL https://apt.releases.hashicorp.com/gpg \
-      | gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg; \
-    chmod a+r /usr/share/keyrings/hashicorp-archive-keyring.gpg; \
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com bookworm main" \
-      > /etc/apt/sources.list.d/hashicorp.list; \
-    curl -fsSL https://packages.microsoft.com/keys/microsoft.asc \
-      | gpg --dearmor -o /usr/share/keyrings/microsoft.gpg; \
-    chmod a+r /usr/share/keyrings/microsoft.gpg; \
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/azure-cli/ bookworm main" \
-      > /etc/apt/sources.list.d/azure-cli.list; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends terraform azure-cli; \
+    apt-get install -y --no-install-recommends ca-certificates curl unzip git \
+      python3 python3-pip python3-venv mandoc; \
     apt-get clean; \
     rm -rf /var/lib/apt/lists/*
 
-RUN python3 -m venv /opt/venv \
- && pip install --no-cache-dir --upgrade pip \
- && pip install --no-cache-dir --no-compile \
-      aws-sam-cli \
-      snowflake-cli \
- && find /opt/venv/lib \
-      \( -type d \( -name __pycache__ -o -name tests -o -name test \) -o -type f \( -name '*.pyc' -o -name '*.pyo' \) \) \
-      -prune -exec rm -rf '{}' +
-
-# lstk wraps terraform, cdk, and sam for the deployer tool. aws-cdk >= 2.1138 honors the
-# CDK_S3_FORCE_PATH_STYLE that lstk sets, so S3 assets reach host.docker.internal path-style.
-RUN npm install -g aws-cdk@2.1145.0 @localstack/lstk@1.4.2 \
- && npm cache clean --force
-
-WORKDIR /app
-RUN mkdir -p /tmp/dockerode-deps \
- && npm install --prefix /tmp/dockerode-deps --omit=dev --ignore-scripts --no-audit --no-fund dockerode@5.0.1 \
- && mkdir -p /app/node_modules \
- && cp -R /tmp/dockerode-deps/node_modules/. /app/node_modules/ \
- && rm -rf /tmp/dockerode-deps \
- && npm cache clean --force
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/package.json ./package.json
-
+# The Azure CLI for localstack-azure-client, from Microsoft's apt repository. apt reads the
+# armored key directly (signed-by a .asc file), so the image needs no gnupg.
 RUN set -eux; \
-    lstk --version; \
-    terraform version; \
-    sam --version; \
-    cdk --version; \
-    az version; \
-    snow --version; \
+    curl -fsSL https://packages.microsoft.com/keys/microsoft.asc -o /usr/share/keyrings/microsoft.asc; \
+    chmod a+r /usr/share/keyrings/microsoft.asc; \
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/microsoft.asc] https://packages.microsoft.com/repos/azure-cli/ bookworm main" \
+      > /etc/apt/sources.list.d/azure-cli.list; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends azure-cli; \
+    apt-get clean; \
+    rm -rf /var/lib/apt/lists/*; \
+    az version
+
+COPY --from=terraform /bin/terraform /usr/local/bin/terraform
+RUN terraform version
+
+# `lstk aws` runs this CLI for the AWS client tool and the deployer's CloudFormation actions.
+COPY --from=awscli /usr/local/aws-cli/v2/current/ /usr/local/aws-cli/
+RUN ln -s /usr/local/aws-cli/bin/aws /usr/local/bin/aws \
+ && aws --version
+
+# SAM CLI and Snowflake CLI each get their own venv from their own uv project: they pin
+# conflicting `rich` versions, so one environment cannot hold both. uv verifies every package
+# against the hashes in uv.lock, and --no-build refuses anything that would need a compiler.
+RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=docker/tools/sam,target=/tmp/tools/sam \
+    UV_PROJECT_ENVIRONMENT=/opt/aws-sam-cli \
+      uv sync --project /tmp/tools/sam --locked --no-install-project --no-build \
+        --python /usr/bin/python3 \
+ && find /opt/aws-sam-cli/lib -type d \( -name tests -o -name test \) -prune -exec rm -rf '{}' + \
+ && ln -s /opt/aws-sam-cli/bin/sam /usr/local/bin/sam \
+ && sam --version
+
+RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=docker/tools/snowflake,target=/tmp/tools/snowflake \
+    UV_PROJECT_ENVIRONMENT=/opt/snowflake-cli \
+      uv sync --project /tmp/tools/snowflake --locked --no-install-project --no-build \
+        --python /usr/bin/python3 \
+ && find /opt/snowflake-cli/lib -type d \( -name tests -o -name test \) -prune -exec rm -rf '{}' + \
+ && ln -s /opt/snowflake-cli/bin/snow /usr/local/bin/snow \
+ && snow --version
+
+# lstk wraps the AWS CLI, terraform, cdk, and sam. aws-cdk >= 2.1138 honors the
+# CDK_S3_FORCE_PATH_STYLE that lstk sets, so S3 assets reach host.docker.internal path-style.
+COPY docker/tools/npm/package.json docker/tools/npm/package-lock.json /opt/image-tools/npm/
+RUN npm ci --prefix /opt/image-tools/npm --omit=dev --ignore-scripts --no-audit --no-fund \
+ && npm cache clean --force
+ENV PATH="/opt/image-tools/npm/node_modules/.bin:${PATH}"
+RUN lstk --version && cdk --version
+
+# The server's runtime dependencies (dockerode and its native-optional ssh2) come from the
+# same yarn.lock CI tests with, installed for the target platform.
+WORKDIR /app
+COPY package.json yarn.lock ./
+RUN yarn install --frozen-lockfile --production --ignore-scripts --non-interactive \
+ && yarn cache clean
+COPY --from=builder /app/dist ./dist
+
+# Each tool layer checks its own version above, so this step only checks the per-commit files
+# and stays cheap when the tool layers come from cache.
+RUN set -eux; \
     node dist/cli.js version; \
     node -e "require('dockerode'); console.log('dockerode ok')"
 

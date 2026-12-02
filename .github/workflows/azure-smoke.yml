@@ -11,22 +11,24 @@ permissions:
 
 jobs:
   azure-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
       # The token's licence must include LocalStack for Azure, or the emulator refuses to start.
       LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
+      # The list reporter prints each test step, so the run's log shows the whole tour.
+      PLAYWRIGHT_LIST_PRINT_STEPS: "1"
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Use Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22.x
 
       - name: Install dependencies
-        run: yarn
+        run: yarn install --frozen-lockfile
 
       # ubuntu-latest ships the Azure CLI.
       - name: Show the Azure CLI version
@@ -40,7 +42,7 @@ jobs:
 
       - name: Keep the test results of a failed run
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: azure-smoke-results
           path: .mcp-test-results

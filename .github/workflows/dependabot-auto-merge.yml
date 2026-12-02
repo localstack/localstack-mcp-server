@@ -1,0 +1,54 @@
+name: Dependabot Auto-merge
+
+# Same shape as lstk's: the bot approves Dependabot's PR and turns on GitHub's auto-merge, which
+# squash-merges it once the main ruleset's required checks pass. Major updates wait for a maintainer.
+#
+# pull_request_target runs main's copy of this file with the repository's secrets. It never checks
+# out or runs the PR's code, only reads its metadata and calls the GitHub API (REVIEW §0).
+on: # zizmor: ignore[dangerous-triggers] no checkout, no PR code runs
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+# gh runs with the localstack-bot token: a merge made with GITHUB_TOKEN would start no workflows on
+# main. GITHUB_TOKEN only lets fetch-metadata read the PR.
+permissions:
+  pull-requests: read
+
+jobs:
+  auto-merge:
+    name: Approve and enable auto-merge
+    # The PR is Dependabot's, Dependabot made this push (not someone pushing to its branch), and this
+    # is not a fork.
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.actor == 'dependabot[bot]' &&
+      github.repository == 'localstack/localstack-mcp-server'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      # Verifies the commits are Dependabot's own and reports the largest update in the PR (a group
+      # reports its largest member).
+      - name: Read Dependabot metadata
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Leave major updates to a maintainer
+        if: steps.meta.outputs.update-type == 'version-update:semver-major'
+        env:
+          DEPS: ${{ steps.meta.outputs.dependency-names }}
+        run: echo "::notice::Major update ($DEPS); not auto-merging."
+
+      - name: Approve
+        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN_OPEN_NEW_PR }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr review "$PR_URL" --approve
+
+      # Merges once the main ruleset's required checks pass.
+      - name: Enable auto-merge
+        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN_OPEN_NEW_PR }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge "$PR_URL" --auto --squash

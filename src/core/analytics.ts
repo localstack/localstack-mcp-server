@@ -35,6 +35,10 @@ export const TOOL_ARG_ALLOWLIST: Record<string, string[]> = {
     "has_trace_id",
     "has_span_id",
     "has_event_id",
+    "has_policy_key",
+    "mode",
+    "detail",
+    "has_newer_than",
     "trace_ids_count",
     "span_ids_count",
     "limit",
@@ -276,6 +280,9 @@ export async function withToolAnalytics<T>(
     const isErrorResponse = isErrorLikeToolResponse(result);
     success = !isErrorResponse;
     if (isErrorResponse) {
+      // Some tools build ❌ answers by hand instead of with ResponseBuilder.error; every tool
+      // passes through here, so flag those too.
+      (result as { isError?: boolean }).isError = true;
       errorName = "ToolResponseError";
       errorMessage = extractErrorMessageFromResult(result) || "Tool returned an error response";
     }

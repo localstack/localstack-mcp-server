@@ -6,6 +6,8 @@ on:
     paths:
       - "Dockerfile"
       - ".dockerignore"
+      - "docker/**"
+      - "data/**"
       - "src/**"
       - "package.json"
       - "yarn.lock"
@@ -20,27 +22,35 @@ env:
   IMAGE_NAME: localstack/localstack-mcp-server
 
 jobs:
+  # Each architecture builds and smoke-tests natively. arm64 catches arm64-only breakage, such as
+  # a locked Python package without an arm64 wheel, before the multi-arch push builds it under
+  # QEMU. Both runners and the push job use the same Ubuntu release (src/core/dependency-pins.test.ts).
   smoke:
-    runs-on: ubuntu-latest
-    env:
-      CI_LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
+    name: smoke (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-26.04
+          - arch: arm64
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
-      - name: Build image (single-arch, load locally)
-        uses: docker/build-push-action@v6
+      - name: Build image (${{ matrix.arch }}, load locally)
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true
           tags: ${{ env.IMAGE_NAME }}:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
       - name: Use Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22.x
 
@@ -52,8 +62,23 @@ jobs:
             docker run -i --rm \
               ${{ env.IMAGE_NAME }}:ci
 
+      # The integration test needs the token, and GitHub gives pull requests from forks no
+      # secrets. Fail loud rather than skip, so a fork PR never looks tested. Placed after the
+      # build and the startup smoke test, which need no secret and still run for forks.
+      - name: Require the LocalStack auth token
+        # A step's if can't see its own env, so the shell checks the token.
+        if: matrix.arch == 'amd64'
+        env:
+          LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
+        run: |
+          if [ -z "$LOCALSTACK_AUTH_TOKEN" ]; then
+            echo "::error::LOCALSTACK_AUTH_TOKEN is empty. GitHub gives pull requests from forks no secrets: before merging, a maintainer pushes this branch to the repository and opens a pull request from it."
+            exit 1
+          fi
+
       - name: Integration test Docker runtime
-        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        # amd64 only: the deploys take minutes and do not depend on the image's architecture.
+        if: matrix.arch == 'amd64'
         env:
           LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
           HARNESS_TOKEN_REAL: ${{ secrets.LOCALSTACK_AUTH_TOKEN != '' && '1' || '0' }}
@@ -74,28 +99,28 @@ jobs:
     name: Build & Push (multi-arch)
     needs: smoke
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     environment:
       name: docker-push
       deployment: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Log in to Docker Hub
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKER_PUSH_TOKEN }}
 
       - name: Derive image tags
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE_NAME }}
           tags: |
@@ -107,7 +132,7 @@ jobs:
             latest=false
 
       - name: Build and push (linux/amd64, linux/arm64)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -115,13 +140,11 @@ jobs:
           provenance: false
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
       - name: Sync README to Docker Hub overview
         if: github.ref == 'refs/heads/main'
         continue-on-error: true
-        uses: peter-evans/dockerhub-description@v4
+        uses: peter-evans/dockerhub-description@v5
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKER_PUSH_TOKEN }}

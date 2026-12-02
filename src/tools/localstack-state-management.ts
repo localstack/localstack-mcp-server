@@ -16,6 +16,7 @@ import {
   type ApiResult,
   type StateExportResult,
 } from "../lib/localstack/localstack.client";
+import { formatInspectResult } from "../lib/localstack/state-inspect.logic";
 
 const DEFAULT_EXPORT_PATH = "ls-state-export";
 
@@ -43,7 +44,7 @@ export const schema = {
 export const metadata: ToolMetadata = {
   name: "localstack-state-management",
   description:
-    "Export, import, reset, and inspect LocalStack state using local file-based workflows on disk.",
+    "Export, import and reset LocalStack state using local file-based workflows on disk, and inspect (list) the resources deployed in the running LocalStack.",
   annotations: {
     title: "LocalStack State Management",
     readOnlyHint: false,
@@ -222,10 +223,11 @@ async function handleReset(client: StateManagementApiClient, validation: Validat
 }
 
 async function handleInspect(client: StateManagementApiClient, validation: ValidationResult) {
-  const result = await client.inspectState();
+  const services = validation.serviceList ?? [];
+  const result = await client.inspectState(services);
   if (!result.success) return formatStateApiError("inspect", result);
 
-  return formatInspectResult(result.data, validation.serviceList ?? []);
+  return formatInspectResult(result.data, services);
 }
 
 function formatExportSuccess(path: string, data: StateExportResult, services: string[]) {
@@ -239,39 +241,6 @@ function formatServiceList(services: string[]) {
   return services.length
     ? `\n\n**Services:** ${services.map((service) => `\`${service}\``).join(", ")}`
     : "";
-}
-
-export function formatInspectResult(data: unknown, services: string[]) {
-  if (!data) {
-    return ResponseBuilder.markdown("## LocalStack State Inspect\n\nNo state data returned.");
-  }
-
-  const filtered = services.length > 0 ? filterInspectServices(data, services) : data;
-  const servicesSummary = formatServiceList(services);
-  return ResponseBuilder.markdown(
-    `## LocalStack State Inspect${servicesSummary}\n\n\`\`\`json\n${JSON.stringify(filtered, null, 2)}\n\`\`\``
-  );
-}
-
-export function filterInspectServices(data: unknown, services: string[]) {
-  const serviceSet = new Set(services);
-  if (!data || typeof data !== "object" || Array.isArray(data)) return data;
-
-  return Object.fromEntries(
-    Object.entries(data as Record<string, unknown>).map(([account, details]) => {
-      if (!details || typeof details !== "object" || Array.isArray(details)) {
-        return [account, details];
-      }
-      return [
-        account,
-        Object.fromEntries(
-          Object.entries(details as Record<string, unknown>).filter(([service]) =>
-            serviceSet.has(service)
-          )
-        ),
-      ];
-    })
-  );
 }
 
 function formatStateApiError(action: StateManagementArgs["action"], result: ApiResult<unknown>) {

@@ -1,0 +1,128 @@
+name: MCP Registry
+
+# Publishes server.json to the official MCP registry (registry.modelcontextprotocol.io) for every
+# release tag, so the registry lists the same version as npm. Pull requests that touch the release
+# metadata only validate it. Re-run by hand (workflow_dispatch on main) to publish a version that
+# is on npm but missing from the registry; a version the registry already has is skipped.
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  pull_request:
+    branches: [main]
+    paths:
+      - "server.json"
+      - "package.json"
+      - "manifest.json"
+      - ".github/workflows/mcp-registry.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-registry-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Hand-managed pin: Dependabot cannot update a release download. Pick a release at least 7 days
+  # old (the cooldown in dependabot.yml) and keep it a tag, never `latest`. The download is
+  # verified against the release workflow's Sigstore signature before it runs.
+  MCP_PUBLISHER_VERSION: v1.8.15
+  NPM_PACKAGE: "@localstack/localstack-mcp-server"
+
+jobs:
+  validate:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # package.json is the source of the version; a release bumps all three files together.
+      - name: Check that the versions agree
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          pkg=$(jq -r .version package.json)
+          for v in "$(jq -r .version server.json)" "$(jq -r '.packages[0].version' server.json)" "$(jq -r .version manifest.json)"; do
+            [ "$v" = "$pkg" ] || { echo "::error::server.json and manifest.json must carry package.json's version $pkg (found $v)"; exit 1; }
+          done
+          if [ "$REF_TYPE" = tag ] && [ "$REF_NAME" != "v$pkg" ]; then
+            echo "::error::tag $REF_NAME does not match package.json version $pkg"; exit 1
+          fi
+          echo "version $pkg"
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
+      - name: Download and verify mcp-publisher
+        run: ./.github/scripts/install-mcp-publisher.sh
+
+      - name: Validate server.json
+        run: ./mcp-publisher validate
+
+  publish:
+    needs: validate
+    if: github.event_name != 'pull_request' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC proves ownership of the io.github.localstack namespace; no secret
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Skip if the registry already has this version
+        id: registry
+        run: |
+          set -euo pipefail
+          name=$(jq -r .name server.json); v=$(jq -r .version server.json)
+          if curl -fsS --get "https://registry.modelcontextprotocol.io/v0/servers" \
+               --data-urlencode "search=$name" --data-urlencode "version=$v" \
+             | jq -e --arg n "$name" --arg v "$v" 'any(.servers[]; .server.name == $n and .server.version == $v)' >/dev/null; then
+            echo "The registry already lists $name $v."
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The registry checks the npm package (and its mcpName) when it accepts server.json, and
+      # npm publishing is not part of this workflow, so wait for it.
+      - name: Wait for the version on npm
+        if: steps.registry.outputs.published == 'false'
+        run: |
+          set -euo pipefail
+          v=$(jq -r .version server.json); name=$(jq -r .name server.json)
+          url="https://registry.npmjs.org/${NPM_PACKAGE/\//%2f}/$v"
+          for _ in $(seq 1 80); do
+            if meta=$(curl -fsS "$url" 2>/dev/null); then
+              got=$(echo "$meta" | jq -r '.mcpName // empty')
+              [ "$got" = "$name" ] || { echo "::error::$NPM_PACKAGE@$v has mcpName '$got', expected '$name'"; exit 1; }
+              echo "$NPM_PACKAGE@$v is on npm"; exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::$NPM_PACKAGE@$v did not appear on npm within 40 minutes"; exit 1
+
+      - name: Install cosign
+        if: steps.registry.outputs.published == 'false'
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
+      - name: Download and verify mcp-publisher
+        if: steps.registry.outputs.published == 'false'
+        run: ./.github/scripts/install-mcp-publisher.sh
+
+      - name: Publish to the MCP registry
+        if: steps.registry.outputs.published == 'false'
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
