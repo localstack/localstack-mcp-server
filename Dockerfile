@@ -61,19 +61,6 @@ RUN set -eux; \
     apt-get clean; \
     rm -rf /var/lib/apt/lists/*
 
-# The Azure CLI for localstack-azure-client, from Microsoft's apt repository. apt reads the
-# armored key directly (signed-by a .asc file), so the image needs no gnupg.
-RUN set -eux; \
-    curl -fsSL https://packages.microsoft.com/keys/microsoft.asc -o /usr/share/keyrings/microsoft.asc; \
-    chmod a+r /usr/share/keyrings/microsoft.asc; \
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/microsoft.asc] https://packages.microsoft.com/repos/azure-cli/ bookworm main" \
-      > /etc/apt/sources.list.d/azure-cli.list; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends azure-cli; \
-    apt-get clean; \
-    rm -rf /var/lib/apt/lists/*; \
-    az version
-
 COPY --from=terraform /bin/terraform /usr/local/bin/terraform
 RUN terraform version
 
@@ -104,6 +91,21 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
  && find /opt/snowflake-cli/lib -type d \( -name tests -o -name test \) -prune -exec rm -rf '{}' + \
  && ln -s /opt/snowflake-cli/bin/snow /usr/local/bin/snow \
  && snow --version
+
+# The Azure CLI for localstack-azure-client, on the image's python3 from its own uv project
+# rather than Microsoft's apt package (a second Python plus bytecode, about twice the size). No
+# bytecode is compiled here: `az` writes it on first use of each module, while the container
+# runs. Microsoft's own packages also drop the SDKs' async clients (aio), which az never imports.
+RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=docker/tools/azure,target=/tmp/tools/azure \
+    UV_PROJECT_ENVIRONMENT=/opt/azure-cli \
+      uv sync --project /tmp/tools/azure --locked --no-install-project --no-build \
+        --python /usr/bin/python3 \
+ && find /opt/azure-cli/lib -type d \( -name tests -o -name test \) -prune -exec rm -rf '{}' + \
+ && find /opt/azure-cli/lib/python3.11/site-packages/azure/mgmt -type d -name aio -prune -exec rm -rf '{}' + \
+ && ln -s /opt/azure-cli/bin/az /usr/local/bin/az \
+ && az version
 
 # lstk wraps the AWS CLI, terraform, cdk, and sam. aws-cdk >= 2.1138 honors the
 # CDK_S3_FORCE_PATH_STYLE that lstk sets, so S3 assets reach host.docker.internal path-style.

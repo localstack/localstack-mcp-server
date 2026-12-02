@@ -48,6 +48,7 @@ updates:
   # (https://docs.astral.sh/uv/guides/integration/dependabot/).
   - package-ecosystem: uv
     directories:
+      - /docker/tools/azure
       - /docker/tools/sam
       - /docker/tools/snowflake
     schedule:
