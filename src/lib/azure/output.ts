@@ -122,7 +122,8 @@ export function formatAzResult(result: AzRunResult, opts: FormatOptions): ToolRe
     const advice =
       `\`az\` did not finish within ${opts.timeoutSeconds} s and was stopped; it may have changed ` +
       "the emulator already. For long operations raise LOCALSTACK_AZ_TIMEOUT_SECONDS, or use " +
-      "`--no-wait` where the command has it.";
+      "`--no-wait` where the command has it (`functionapp deploy` and `webapp deploy` use " +
+      "`--async true`).";
     return ResponseBuilder.error(
       "Command Timed Out",
       // A refusal comes first: az's retries after one can be what used up the time.

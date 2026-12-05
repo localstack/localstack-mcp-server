@@ -135,9 +135,14 @@ describe("formatAzResult", () => {
   });
 
   test("timeout, cancel and a spawn failure", () => {
-    expect(text(formatAzResult(result({ exitCode: null, timedOut: true }), opts))).toMatch(
+    const timedOut = formatAzResult(result({ exitCode: null, timedOut: true }), opts);
+    expect(timedOut.isError).toBe(true);
+    expect(text(timedOut)).toMatch(
       /^❌ \*\*Command Timed Out\*\*\n\n`az` did not finish within 300 s/
     );
+    expect(text(timedOut)).toContain("LOCALSTACK_AZ_TIMEOUT_SECONDS");
+    expect(text(timedOut)).toContain("`--no-wait` where the command has it");
+    expect(text(timedOut)).toContain("`functionapp deploy` and `webapp deploy` use `--async true`");
     expect(text(formatAzResult(result({ aborted: true }), opts))).toContain("Command Cancelled");
     expect(text(formatAzResult(result({ spawnError: "ENOENT: x" }), opts))).toContain("ENOENT: x");
   });
