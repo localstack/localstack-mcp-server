@@ -171,6 +171,11 @@ small, and treat growth as a decision for the user, not a side effect.
 - **Do not trade correctness for size.** Removing something a tool calls breaks it only in the image. Run
   `tests/docker/validate-image.mjs` after any change that removes files.
 
+## Comments
+
+Don't put ticket IDs (e.g. `DEVX-123`) or issue/Linear links in code comments, docstrings or TODOs. A comment
+explains the "why" on its own; provenance belongs in the commit message and the PR.
+
 ## Design rules
 
 ### 1. Work with lstk, never with the legacy CLI
