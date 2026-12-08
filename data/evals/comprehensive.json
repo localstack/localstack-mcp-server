@@ -89,6 +89,54 @@
       }
     },
     {
+      "id": "scenario-deployer-detect-unsupported",
+      "description": "localstack-deployer: check a project before deploying it; the fixture holds resource types LocalStack does not support.",
+      "mode": "mcp_host",
+      "scenario": "Before I deploy it, check whether my local AWS emulator supports everything in the project in this repository's data/sample-unsupported directory, and tell me which resources it does not support. Don't deploy anything.",
+      "mcpHostConfig": {
+        "provider": "openrouter",
+        "model": "google/gemini-3.5-flash-lite",
+        "temperature": 0
+      },
+      "expect": {
+        "toolsTriggered": {
+          "calls": [
+            {
+              "name": "localstack-deployer",
+              "arguments": { "action": "detect", "unsupported": true },
+              "required": true
+            }
+          ],
+          "order": "any"
+        },
+        "matchesPattern": ["\"output\":\"(?:[^\"\\\\]|\\\\.)*AWS::GameLift::Fleet"]
+      }
+    },
+    {
+      "id": "scenario-deployer-deploy-reports-unsupported",
+      "description": "localstack-deployer: a plain deploy request; the answer must carry lstk's list of resources LocalStack does not support, whether or not the deployment succeeds.",
+      "mode": "mcp_host",
+      "scenario": "Deploy the application in this repository's data/sample-unsupported directory to LocalStack, then tell me how it went.",
+      "mcpHostConfig": {
+        "provider": "openrouter",
+        "model": "google/gemini-3.5-flash-lite",
+        "temperature": 0
+      },
+      "expect": {
+        "toolsTriggered": {
+          "calls": [
+            {
+              "name": "localstack-deployer",
+              "arguments": { "action": "deploy" },
+              "required": true
+            }
+          ],
+          "order": "any"
+        },
+        "matchesPattern": ["\"output\":\"(?:[^\"\\\\]|\\\\.)*AWS::GameLift::Fleet"]
+      }
+    },
+    {
       "id": "scenario-aws-client-list-buckets",
       "description": "localstack-aws-client: list S3 buckets, which include the one the deploy case created.",
       "mode": "mcp_host",
