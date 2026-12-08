@@ -1,0 +1,17 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Fixture for the localstack-deployer "detect" action: one resource type LocalStack supports and
+  three it does not. Never deployed.
+
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+  Fleet:
+    Type: AWS::GameLift::Fleet
+    Properties: {}
+  Instance:
+    Type: AWS::Lightsail::Instance
+    Properties: {}
+  Dashboard:
+    Type: AWS::QuickSight::Dashboard
+    Properties: {}

@@ -138,10 +138,45 @@ test.describe("tools against a running LocalStack", () => {
     expect(await call(mcp, tool, { action: "get-status" })).toMatch(/\*\*Status:\*\* enabled\b/i);
   });
 
+  test("deployer: detect reports each project's IaC tool and LocalStack support", async ({
+    mcp,
+  }) => {
+    const terraform = await call(mcp, "localstack-deployer", {
+      action: "detect",
+      directory: "data/sample-terraform",
+    });
+    expect(terraform).toContain("- Terraform");
+    expect(terraform).toMatch(/\| \d+ \| \d+ \| 0 \| 0 \|/);
+    // A plain CloudFormation template is deployed through SAM, never CDK.
+    const cfn = await call(mcp, "localstack-deployer", {
+      action: "detect",
+      directory: "data/sample-cloudformation",
+    });
+    expect(cfn).toContain("- SAM/CloudFormation, template `template.yaml`");
+  });
+
+  test("deployer: detect with unsupported lists the resources LocalStack lacks", async ({
+    mcp,
+  }) => {
+    const report = await call(mcp, "localstack-deployer", {
+      action: "detect",
+      directory: "data/sample-unsupported",
+      unsupported: true,
+    });
+    for (const type of [
+      "AWS::GameLift::Fleet",
+      "AWS::Lightsail::Instance",
+      "AWS::QuickSight::Dashboard",
+    ]) {
+      expect(report).toContain(type);
+    }
+    expect(report).not.toContain("AWS::S3::Bucket");
+  });
+
+  // projectType is left to lstk's detection, so this also covers detect on the deploy path.
   test("deployer: applies the sample Terraform project with a variable", async ({ mcp }) => {
     const report = await call(mcp, "localstack-deployer", {
       action: "deploy",
-      projectType: "terraform",
       directory: "data/sample-terraform",
       variables: { name_prefix: PREFIX },
     });
