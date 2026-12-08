@@ -3,8 +3,13 @@ description: >-
   Puts the Docker image's tools on the PATH for jobs that run the MCP server on the host:
   always Terraform, uv and the AWS CLI (from the Dockerfile's host-tools stage) and lstk
   (docker/tools/npm), and
-  optionally the Snowflake CLI from docker/tools/snowflake. Versions change only in those files.
+  optionally the SAM CLI from docker/tools/sam and the Snowflake CLI from docker/tools/snowflake.
+  Versions change only in those files.
 inputs:
+  sam:
+    description: Also install the SAM CLI, ahead of the one the runner image ships.
+    required: false
+    default: "false"
   snowflake:
     description: Also install the Snowflake CLI.
     required: false
@@ -29,6 +34,15 @@ runs:
         cp docker/tools/npm/package.json docker/tools/npm/package-lock.json "$RUNNER_TEMP/npm-tools/"
         npm ci --prefix "$RUNNER_TEMP/npm-tools" --omit=dev --ignore-scripts --no-audit --no-fund
         echo "$RUNNER_TEMP/npm-tools/node_modules/.bin" >> "$GITHUB_PATH"
+
+    - name: Install the SAM CLI
+      if: inputs.sam == 'true'
+      shell: bash
+      env:
+        UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/sam-cli
+      run: |
+        "$RUNNER_TEMP/host-tools/uv" sync --project docker/tools/sam --locked --no-install-project --no-build
+        echo "$UV_PROJECT_ENVIRONMENT/bin" >> "$GITHUB_PATH"
 
     - name: Install the Snowflake CLI
       if: inputs.snowflake == 'true'

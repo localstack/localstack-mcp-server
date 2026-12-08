@@ -44,6 +44,30 @@ async function call(mcp, name, args) {
   return text;
 }
 
+// data/sample-sam's function, named in its app.yaml.
+const SAM_FUNCTION = "mcp-sample-sam-function";
+
+// Invokes a Lambda function through LocalStack's Lambda API, outside the MCP server, so the test
+// reads the deployed code's result itself. LocalStack does not check the signature unless told to.
+async function invokeFunction(name) {
+  const endpoint = `http://${process.env.LOCALSTACK_HOSTNAME || "localhost"}:${process.env.LOCALSTACK_PORT || 4566}`;
+  const date = new Date().toISOString().replace(/[-:]|\.\d{3}/g, "");
+  const response = await fetch(`${endpoint}/2015-03-31/functions/${name}/invocations`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Amz-Date": date,
+      Authorization: `AWS4-HMAC-SHA256 Credential=test/${date.slice(0, 8)}/us-east-1/lambda/aws4_request, SignedHeaders=host;x-amz-date, Signature=${"0".repeat(64)}`,
+    },
+    body: "{}",
+  });
+  return {
+    status: response.status,
+    functionError: response.headers.get("x-amz-function-error"),
+    body: await response.text(),
+  };
+}
+
 // Calls SQS ListQueues as the IAM user that owns `accessKeyId`. LocalStack identifies the caller by the access key
 // in the Authorization header; it does not check the signature unless told to, so none is computed.
 async function listQueuesAs(accessKeyId) {
@@ -190,6 +214,31 @@ test.describe("tools against a running LocalStack", () => {
     expect(await call(mcp, tool, { command: "s3 ls" })).toContain(BUCKET);
     // SQS is regional, so this also catches a client that talks to the wrong region.
     expect(await call(mcp, tool, { command: "sqs list-queues" })).toContain(QUEUE);
+  });
+
+  // data/sample-sam's template is app.yaml, and its function needs a package that only `sam build`
+  // installs. So the function works only if lstk's detected template went to `sam build` and
+  // `sam deploy` deployed the build output, not the source.
+  test("deployer: deploys a SAM app's build output, from the template lstk detects", async ({
+    mcp,
+  }) => {
+    const directory = "data/sample-sam";
+    const report = await call(mcp, "localstack-deployer", { action: "deploy", directory });
+    try {
+      expect(report).toContain("lstk sam build --cached --template-file app.yaml");
+      const deployLine = report.split("\n").find((line) => line.includes("lstk sam deploy"));
+      expect(deployLine, report).toBeDefined();
+      expect(deployLine).not.toContain("--template-file");
+
+      const result = await invokeFunction(SAM_FUNCTION);
+      expect(result.functionError, result.body).toBeNull();
+      expect(JSON.parse(result.body)).toEqual({ twoHoursInMs: 7_200_000 });
+    } finally {
+      await call(mcp, "localstack-deployer", { action: "destroy", directory });
+    }
+    await expect
+      .poll(async () => (await invokeFunction(SAM_FUNCTION)).status, { timeout: 60_000 })
+      .toBe(404);
   });
 
   // The template is read by the AWS CLI where the server runs, then the stack's queue is read
