@@ -31,13 +31,13 @@ FROM hashicorp/terraform:1.17.2 AS terraform
 # Trimmed here, before the COPYs, so the 35 MB never reach a layer: the per-service examples
 # only feed `aws <cmd> help` (which still needs the top-level global_*.rst), and aws_completer
 # only shell Tab completion. The models stay uncompressed: this CLI cannot read .json.gz.
-FROM amazon/aws-cli:2.39.3 AS awscli
+FROM amazon/aws-cli:2.39.6 AS awscli
 RUN cd /usr/local/aws-cli/v2/current \
  && find dist/awscli/examples -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} + \
  && rm -f dist/aws_completer bin/aws_completer
 
 # uv installs the Python CLIs below; it is mounted at build time and not part of the image.
-FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.13 AS uv
 
 # Terraform, uv and the AWS CLI for CI jobs that run on the host, at the image's versions
 # (.github/actions/host-tools): docker build --target host-tools --output type=local,dest=DIR .
