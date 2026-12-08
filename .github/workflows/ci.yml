@@ -98,8 +98,11 @@ jobs:
       - name: Install dependencies
         run: yarn install --frozen-lockfile
 
+      # SAM for the SAM sample's deploy.
       - name: Install the image's tools
         uses: ./.github/actions/host-tools
+        with:
+          sam: true
 
       # Pulled up front so the start stays within the management tool's 120s.
       - name: Pull the LocalStack image

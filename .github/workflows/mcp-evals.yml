@@ -67,6 +67,7 @@ jobs:
       - name: Install the image's tools
         uses: ./.github/actions/host-tools
         with:
+          sam: true
           snowflake: true
 
       # The eval host caps each tool call at the MCP SDK's 60s request timeout, and the

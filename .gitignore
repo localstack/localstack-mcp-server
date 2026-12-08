@@ -14,3 +14,4 @@ terraform.tfstate*
 evals/agentic/results/
 .DS_Store
 cdk.out/
+.aws-sam/

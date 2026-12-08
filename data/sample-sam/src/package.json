@@ -1,0 +1,8 @@
+{
+  "name": "localstack-mcp-sample-sam",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "ms": "^2.1.3"
+  }
+}
