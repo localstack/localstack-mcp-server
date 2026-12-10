@@ -1,8 +1,7 @@
 import { existsSync } from "fs";
 import { mkdir } from "fs/promises";
 import { homedir } from "os";
-import { request as httpRequest } from "http";
-import { LOCALSTACK_BASE_URL, LOCALSTACK_HOSTNAME, LOCALSTACK_PORT } from "../../core/config";
+import { LOCALSTACK_BASE_URL } from "../../core/config";
 import { runCommand } from "../../core/command-runner";
 import { httpClient } from "../../core/http-client";
 import { ResponseBuilder } from "../../core/response-builder";
@@ -124,17 +123,6 @@ export interface RuntimeStatus {
   statusOutput?: string;
 }
 
-const SNOWFLAKE_ROUTING_HOST = "snowflake.localhost.localstack.cloud";
-const SNOWFLAKE_PROBE_TIMEOUT = 10000;
-
-function getLocalStackEndpointHost() {
-  return process.env.LOCALSTACK_HOSTNAME?.trim() || LOCALSTACK_HOSTNAME;
-}
-
-function getLocalStackEndpointPort() {
-  return String(process.env.LOCALSTACK_PORT || LOCALSTACK_PORT);
-}
-
 const GATEWAY_HEALTH_TIMEOUT = 3000;
 const SESSION_INFO_TIMEOUT = 3000;
 const READY_SERVICE_STATES = new Set(["available", "running"]);
@@ -241,88 +229,35 @@ export async function getLocalStackStatus(): Promise<LocalStackStatusResult> {
 }
 
 /**
- * Get Snowflake emulator status by POSTing to its session endpoint. Uses node:http
- * directly because the probe needs an explicit Host header
- * (`snowflake.localhost.localstack.cloud`) — fetch/undici silently drops Host as a
- * forbidden header.
+ * Get Snowflake emulator status from the gateway health check: ready means
+ * `/_localstack/health` answers and its services name `snowflake`, whatever state it
+ * reports. This is the test lstk applies, and both the Python image and the v2026.12
+ * emulator pass it. A gateway without that service is another emulator (AWS, Azure).
  */
 export async function getSnowflakeEmulatorStatus(): Promise<SnowflakeStatusResult> {
-  const host = getLocalStackEndpointHost();
-  const port = Number(getLocalStackEndpointPort());
-  const body = "{}";
+  const health = await getGatewayHealth();
 
-  try {
-    const response = await new Promise<{ statusCode: number; body: string }>((resolve, reject) => {
-      let settled = false;
-      const succeed = (value: { statusCode: number; body: string }) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(deadline);
-        resolve(value);
-      };
-      const fail = (error: Error) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(deadline);
-        reject(error);
-      };
-      const req = httpRequest(
-        {
-          host,
-          port,
-          path: "/session",
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Host: `${SNOWFLAKE_ROUTING_HOST}:${port}`,
-            "Content-Length": Buffer.byteLength(body),
-          },
-          timeout: SNOWFLAKE_PROBE_TIMEOUT,
-        },
-        (res) => {
-          let data = "";
-          res.on("data", (chunk) => {
-            data += chunk.toString();
-          });
-          res.on("end", () => succeed({ statusCode: res.statusCode || 0, body: data }));
-          // If the peer resets the socket mid-response, `res` emits 'aborted'/'error'
-          // and 'end' never fires — without these the promise would hang forever.
-          res.on("aborted", () => fail(new Error("Snowflake health probe connection aborted")));
-          res.on("error", fail);
-        }
-      );
-      // Hard wall-clock deadline: the socket `timeout` event can't fire on an
-      // already-destroyed socket, so it is not sufficient on its own.
-      const deadline = setTimeout(() => {
-        req.destroy(new Error("Snowflake health probe timed out"));
-        fail(new Error("Snowflake health probe timed out"));
-      }, SNOWFLAKE_PROBE_TIMEOUT);
-      req.on("timeout", () => req.destroy(new Error("Snowflake health probe timed out")));
-      req.on("error", fail);
-      req.on("close", () =>
-        fail(new Error("Snowflake health probe connection closed before a response"))
-      );
-      req.write(body);
-      req.end();
-    });
-
-    const output = response.body.trim();
-    const isSuccess = /"success"\s*:\s*true/.test(output);
-
-    return {
-      isRunning: isSuccess,
-      isReady: isSuccess,
-      statusOutput: output,
-    };
-  } catch (error) {
+  if (!health.reachable) {
     return {
       isRunning: false,
       isReady: false,
-      errorMessage: `Failed to reach Snowflake emulator endpoint: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
+      errorMessage: `The LocalStack gateway at ${LOCALSTACK_BASE_URL} is not reachable.`,
     };
   }
+
+  if (!health.services || !Object.prototype.hasOwnProperty.call(health.services, "snowflake")) {
+    return {
+      isRunning: false,
+      isReady: false,
+      statusOutput: `The LocalStack gateway at ${LOCALSTACK_BASE_URL} answers, but /_localstack/health lists no snowflake service.`,
+    };
+  }
+
+  const lines = [
+    `Snowflake emulator is reachable at ${LOCALSTACK_BASE_URL} (detected via /_localstack/health).`,
+  ];
+  if (health.version) lines.push(`Version: ${health.version}`);
+  return { isRunning: true, isReady: true, statusOutput: lines.join("\n") };
 }
 
 export interface LaunchRuntimeOptions {

@@ -179,7 +179,7 @@ async function handleStart({
       successTitle: "🚀 Snowflake emulator started successfully!",
       statusHeading: "Health check",
       timeoutMessage:
-        '❌ Snowflake emulator start timed out after 120 seconds. Health check endpoint did not return {"success": true}. If this was the first start, the image pull may still be in progress — retry in a bit.',
+        "❌ Snowflake emulator start timed out after 120 seconds. /_localstack/health did not list the snowflake service. If this was the first start, the image pull may still be in progress — retry in a bit.",
       onReady: async () => await requireProFeature(ProFeature.SNOWFLAKE),
       ...overrides,
     });

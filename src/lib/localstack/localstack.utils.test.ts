@@ -8,53 +8,15 @@ import {
   restartRuntimeInPlace,
 } from "./localstack.utils";
 import { httpClient } from "../../core/http-client";
-import { request as httpRequest } from "http";
-import { EventEmitter } from "events";
 
 jest.mock("../../core/http-client", () => ({
   httpClient: { request: jest.fn() },
   HttpError: class HttpError extends Error {},
 }));
 
-jest.mock("http", () => ({
-  request: jest.fn(),
-}));
-
 const mockedRequest = httpClient.request as jest.MockedFunction<typeof httpClient.request>;
-const mockedHttpRequest = httpRequest as jest.MockedFunction<typeof httpRequest>;
 
 const gatewayUnreachable = () => mockedRequest.mockRejectedValue(new Error("ECONNREFUSED"));
-
-/** Simulate one node:http request/response round-trip for the Snowflake probe. */
-function mockHttpResponse({ statusCode = 200, body = "" }: { statusCode?: number; body?: string }) {
-  mockedHttpRequest.mockImplementationOnce(((options: any, callback: any) => {
-    const req = new EventEmitter() as any;
-    req.write = jest.fn();
-    req.end = jest.fn(() => {
-      const res = new EventEmitter() as any;
-      res.statusCode = statusCode;
-      callback(res);
-      setImmediate(() => {
-        if (body) res.emit("data", Buffer.from(body));
-        res.emit("end");
-      });
-    });
-    req.destroy = jest.fn((err: Error) => req.emit("error", err));
-    return req;
-  }) as any);
-}
-
-function mockHttpError(message: string) {
-  mockedHttpRequest.mockImplementationOnce(((_options: any, _callback: any) => {
-    const req = new EventEmitter() as any;
-    req.write = jest.fn();
-    req.end = jest.fn(() => {
-      setImmediate(() => req.emit("error", new Error(message)));
-    });
-    req.destroy = jest.fn();
-    return req;
-  }) as any);
-}
 
 /** Minimal DockerApiClient stand-in for launchRuntime. */
 function mockDockerClient(overrides: Record<string, jest.Mock> = {}) {
@@ -102,7 +64,6 @@ const launchDefaults = {
 describe("localstack.utils", () => {
   beforeEach(() => {
     mockedRequest.mockReset();
-    mockedHttpRequest.mockReset();
     process.env.LOCALSTACK_AUTH_TOKEN = "ls-test-token";
     // launchRuntime builds its container spec from process.env — a developer
     // machine with these set user-wide (e.g. the old identical-path workaround)
@@ -208,56 +169,52 @@ describe("localstack.utils", () => {
   });
 
   describe("getSnowflakeEmulatorStatus", () => {
-    test("marks emulator healthy on success payload", async () => {
-      mockHttpResponse({ body: '{"success": true}' });
+    // Ready means a 200 from /_localstack/health whose services name snowflake: the
+    // test lstk uses, and one both the Python image and the v2026.12 emulator pass.
+    // The old probe (POST /session with the Snowflake Host header) gets a 401 from
+    // the v2026.12 emulator.
+    const healthReturns = (body: unknown) =>
+      mockedRequest.mockImplementation(async (endpoint: any) => {
+        if (String(endpoint) === "/_localstack/health") return body as any;
+        throw new Error(`unexpected endpoint ${endpoint}`);
+      });
+
+    test("is ready when the health check names the snowflake service", async () => {
+      healthReturns({ services: { snowflake: "running" }, version: "2026.12.0" });
 
       const result = await getSnowflakeEmulatorStatus();
       expect(result.isRunning).toBe(true);
       expect(result.isReady).toBe(true);
-      expect(result.statusOutput).toContain('"success": true');
-      // The probe must send the Snowflake routing Host header (undici fetch drops it).
-      const options = mockedHttpRequest.mock.calls[0][0] as any;
-      expect(options.headers.Host).toMatch(/^snowflake\.localhost\.localstack\.cloud:/);
+      expect(result.statusOutput).toContain("/_localstack/health");
+      expect(mockedRequest).toHaveBeenCalledWith(
+        "/_localstack/health",
+        expect.objectContaining({ method: "GET" })
+      );
     });
 
-    test("reports unhealthy response", async () => {
-      mockHttpResponse({ body: '{"success": false}' });
+    test("is ready whatever state the snowflake service reports, as in lstk", async () => {
+      healthReturns({ services: { snowflake: "available" } });
+
+      const result = await getSnowflakeEmulatorStatus();
+      expect(result.isReady).toBe(true);
+    });
+
+    test("is not running when the gateway answers without a snowflake service (the AWS emulator)", async () => {
+      healthReturns({ services: { s3: "available", sqs: "running" }, edition: "pro" });
 
       const result = await getSnowflakeEmulatorStatus();
       expect(result.isRunning).toBe(false);
       expect(result.isReady).toBe(false);
+      expect(result.statusOutput).toMatch(/no snowflake service/i);
     });
 
-    test("reports connection failures without throwing", async () => {
-      mockHttpError("connect ECONNREFUSED");
+    test("is not running when the gateway is unreachable, without throwing", async () => {
+      gatewayUnreachable();
 
       const result = await getSnowflakeEmulatorStatus();
       expect(result.isRunning).toBe(false);
-      expect(result.errorMessage).toContain("ECONNREFUSED");
-    });
-
-    test("settles (does not hang) when the socket is aborted mid-response", async () => {
-      // The peer resets the connection after the response starts: 'end' never fires,
-      // so without the 'aborted'/'close' handlers the probe promise would hang forever.
-      mockedHttpRequest.mockImplementationOnce(((_options: any, callback: any) => {
-        const req = new EventEmitter() as any;
-        req.write = jest.fn();
-        req.destroy = jest.fn();
-        req.end = jest.fn(() => {
-          const res = new EventEmitter() as any;
-          res.statusCode = 200;
-          callback(res);
-          setImmediate(() => {
-            res.emit("data", Buffer.from('{"succ'));
-            res.emit("aborted");
-          });
-        });
-        return req;
-      }) as any);
-
-      const result = await getSnowflakeEmulatorStatus();
-      expect(result.isRunning).toBe(false);
-      expect(result.errorMessage).toMatch(/aborted/i);
+      expect(result.isReady).toBe(false);
+      expect(result.errorMessage).toMatch(/not reachable/i);
     });
   });
 

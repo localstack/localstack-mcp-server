@@ -42,9 +42,21 @@ describe("resolveImage", () => {
     expect(resolveImage("aws", { IMAGE_NAME: "other/img:2" })).toBe("other/img:2");
   });
 
-  test("snowflake stack always uses the snowflake image (stack wins over IMAGE_NAME)", () => {
-    expect(resolveImage("snowflake", { IMAGE_NAME: "other/img:2" })).toBe(
+  test("snowflake stack: the Snowflake image, overridable only by LOCALSTACK_SNOWFLAKE_IMAGE_NAME", () => {
+    expect(
+      resolveImage("snowflake", { IMAGE_NAME: "other/img:2", LOCALSTACK_IMAGE_NAME: "my/img:1" })
+    ).toBe("localstack/snowflake:latest");
+    expect(
+      resolveImage("snowflake", {
+        LOCALSTACK_SNOWFLAKE_IMAGE_NAME: " localstack/snowflake:2026.12.0 ",
+      })
+    ).toBe("localstack/snowflake:2026.12.0");
+    expect(resolveImage("snowflake", { LOCALSTACK_SNOWFLAKE_IMAGE_NAME: "  " })).toBe(
       "localstack/snowflake:latest"
+    );
+    // The Snowflake override never changes the AWS image.
+    expect(resolveImage("aws", { LOCALSTACK_SNOWFLAKE_IMAGE_NAME: "localstack/snowflake:1" })).toBe(
+      "localstack/localstack-pro:latest"
     );
   });
 
@@ -61,8 +73,19 @@ describe("stackFromImage", () => {
     expect(stackFromImage("localstack/localstack-azure:dev19-pinned")).toBe("azure");
     expect(stackFromImage("localstack/localstack-azure-alpha@sha256:ab")).toBe("azure");
     expect(stackFromImage("localstack/snowflake:latest")).toBe("snowflake");
+    expect(stackFromImage("localstack/snowflake-next:latest")).toBe("snowflake");
+    expect(stackFromImage("registry.corp/localstack/snowflake-next@sha256:ab")).toBe("snowflake");
     expect(stackFromImage("localstack/localstack-pro:latest")).toBe("aws");
   });
+});
+
+test("LOCALSTACK_SNOWFLAKE_IMAGE_NAME picks the image and never reaches the container", () => {
+  const hostEnv = { LOCALSTACK_SNOWFLAKE_IMAGE_NAME: "localstack/snowflake-next:latest" };
+  const spec = buildLocalStackContainerSpec(baseInput({ stack: "snowflake", hostEnv }));
+  expect(spec.Image).toBe("localstack/snowflake-next:latest");
+  const env = envMap(spec);
+  expect(env.LOCALSTACK_SNOWFLAKE_IMAGE_NAME).toBeUndefined();
+  expect(env.SNOWFLAKE_IMAGE_NAME).toBeUndefined();
 });
 
 test("the Azure emulator's LS_AZURE_ settings reach the Azure stack only; the Azure tool's never", () => {

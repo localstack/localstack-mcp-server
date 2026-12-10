@@ -173,6 +173,13 @@
           "name": "LOCALSTACK_PORT"
         },
         {
+          "description": "Docker image the management start action launches for service: snowflake. Defaults to localstack/snowflake:latest.",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false,
+          "name": "LOCALSTACK_SNOWFLAKE_IMAGE_NAME"
+        },
+        {
           "description": "Docker image the management start action launches for service: azure. Defaults to localstack/localstack-azure:latest.",
           "isRequired": false,
           "format": "string",
