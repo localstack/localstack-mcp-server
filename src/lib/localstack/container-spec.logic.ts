@@ -5,7 +5,7 @@
  * container follows lstk's (internal/config/containers.go in github.com/localstack/lstk)
  * except for the differences listed in AGENTS.md ("Known deviations"). Anchors:
  *   - image `localstack/localstack-pro:latest` (pro unconditional), `--stack snowflake`
- *     ⇒ `localstack/snowflake:latest`
+ *     ⇒ `localstack/snowflake:latest` (LOCALSTACK_SNOWFLAKE_IMAGE_NAME overrides it)
  *   - container name `localstack-main`, also injected as `MAIN_CONTAINER_NAME` env
  *   - ports 4566, 443 (only when GATEWAY_LISTEN is unset) and the external service
  *     range 4510–4560 inclusive; bind host 127.0.0.1 on a host, 0.0.0.0 in Docker
@@ -41,6 +41,8 @@ const CLIENT_ONLY_ENV_KEYS = new Set([
   "LOCALSTACK_API_KEY",
   "LOCALSTACK_IMAGE_NAME", // selects the image; not runtime config
   "LOCALSTACK_VOLUME_DIR", // host-side path; meaningless inside the container
+  // Selects the Snowflake image, as LOCALSTACK_IMAGE_NAME does the AWS one.
+  "LOCALSTACK_SNOWFLAKE_IMAGE_NAME",
   // The Azure client tool's settings: the entrypoint would re-export them unprefixed.
   "LOCALSTACK_AZURE_IMAGE_NAME",
   "LOCALSTACK_AZ_PATH",
@@ -202,8 +204,10 @@ export function resolveImage(
   stack: LocalStackStack,
   hostEnv: Record<string, string | undefined>
 ): string {
-  if (stack === "snowflake") return DEFAULT_SNOWFLAKE_IMAGE;
-  // Only the Azure override: an AWS IMAGE_NAME must not replace the Azure image.
+  // Each non-AWS stack has its own override: an AWS IMAGE_NAME must not replace its image.
+  if (stack === "snowflake") {
+    return hostEnv.LOCALSTACK_SNOWFLAKE_IMAGE_NAME?.trim() || DEFAULT_SNOWFLAKE_IMAGE;
+  }
   if (stack === "azure") return hostEnv.LOCALSTACK_AZURE_IMAGE_NAME?.trim() || DEFAULT_AZURE_IMAGE;
   const override = hostEnv.LOCALSTACK_IMAGE_NAME?.trim() || hostEnv.IMAGE_NAME?.trim();
   return override || DEFAULT_AWS_IMAGE;
@@ -212,7 +216,8 @@ export function resolveImage(
 /** Which stack a LocalStack container image belongs to (undefined when unknown). */
 export function stackFromImage(image?: string): LocalStackStack | undefined {
   if (!image) return undefined;
-  if (/\/snowflake(:|@|$)/.test(image)) return "snowflake";
+  // snowflake-next is the preview image, which lstk also counts as Snowflake.
+  if (/\/snowflake(-next)?(:|@|$)/.test(image)) return "snowflake";
   if (/(^|\/)localstack-azure(-alpha)?(:|@|$)/.test(image)) return "azure";
   return "aws";
 }

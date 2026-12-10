@@ -31,6 +31,10 @@
  *   HARNESS_NO_CLEANUP   "1" to leave LocalStack running afterwards
  *   HARNESS_RUN_REMOTE   "1" to create remote resources (Cloud Pods, ephemeral instances)
  *   HARNESS_RUN_EPHEMERAL "1" to create/delete a cloud-hosted ephemeral instance
+ *   HARNESS_SNOWFLAKE_NO_LICENSEINFO "1" when the Snowflake image does not serve
+ *                        /_localstack/licenseinfo yet (the v2026.12 emulator): start must
+ *                        still pass the readiness check, and the SQL calls' license error
+ *                        is a warning instead of a failure
  */
 
 import { spawn } from "node:child_process";
@@ -58,6 +62,7 @@ const NO_CLEANUP = process.env.HARNESS_NO_CLEANUP === "1";
 const RUN_REMOTE = process.env.HARNESS_RUN_REMOTE === "1";
 const RUN_EPHEMERAL = RUN_REMOTE || process.env.HARNESS_RUN_EPHEMERAL === "1";
 const RUN_REPLICATOR_START = process.env.HARNESS_RUN_REPLICATOR_START === "1";
+const SNOWFLAKE_NO_LICENSEINFO = process.env.HARNESS_SNOWFLAKE_NO_LICENSEINFO === "1";
 const RUN_ID = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 const EXPECTED_TOOLS = [
@@ -194,6 +199,11 @@ function gracefulProGate(result) {
       result.text
     )
   );
+}
+
+// The license check's answer when the emulator does not serve /_localstack/licenseinfo.
+function licenseEndpointMissing(result) {
+  return result.isError && /the license endpoint was not found/.test(result.text);
 }
 
 // The docs tool's answer when its external search service is down (a timeout, a network error
@@ -987,13 +997,36 @@ async function main() {
         { action: "execute", file_path: SQL_FILE },
         180000
       );
+      const text = `start: ${start.text}\ncheck: ${check.text}\nexecute: ${exec.text}`;
       const ok = !start.isError && !check.isError && !exec.isError;
-      recordToolResult(
-        "snowflake",
-        "localstack-snowflake-client check-connection/execute file",
-        { text: `start: ${start.text}\ncheck: ${check.text}\nexecute: ${exec.text}`, isError: !ok },
-        () => ok
-      );
+      if (SNOWFLAKE_NO_LICENSEINFO && !ok) {
+        // The license check runs only after the readiness check passed, so a start that
+        // fails on it proves readiness; a start timeout still fails.
+        const startReady = !start.isError || licenseEndpointMissing(start);
+        record(
+          "snowflake",
+          "localstack-management start service=snowflake passes the readiness check",
+          startReady,
+          snip(start.text, 600)
+        );
+        const sqlBlocked = [check, exec].every((r) => !r.isError || licenseEndpointMissing(r));
+        record(
+          "snowflake",
+          "localstack-snowflake-client check-connection/execute file",
+          sqlBlocked ? "warn" : false,
+          snip(text, 600),
+          sqlBlocked
+            ? "this Snowflake image does not serve /_localstack/licenseinfo yet (HARNESS_SNOWFLAKE_NO_LICENSEINFO)"
+            : undefined
+        );
+      } else {
+        recordToolResult(
+          "snowflake",
+          "localstack-snowflake-client check-connection/execute file",
+          { text, isError: !ok },
+          () => ok
+        );
+      }
     } catch (e) {
       record("snowflake", "snowflake-client", false, String(e.message));
     } finally {
