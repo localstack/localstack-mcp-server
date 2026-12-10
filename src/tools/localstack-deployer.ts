@@ -7,36 +7,51 @@ import { runPreflights, requireAuthToken, requireLocalStackRunning } from "../co
 import { checkLstkAwsDependencies, lstkAwsErrorText, runLstkAws } from "../lib/aws/lstk-aws";
 import {
   checkDependencies,
-  inferProjectType,
   validateVariables,
   parseTerraformOutputs,
   parseCdkOutputs,
-  type ProjectType,
 } from "../lib/deployment/deployment-utils";
 import { type DeploymentEvent } from "../lib/deployment/deployment-utils";
 import { formatDeploymentReport } from "../lib/deployment/deployment-reporter";
 import { ResponseBuilder } from "../core/response-builder";
 import { withToolAnalytics } from "../core/analytics";
 import { buildIacCliEnv } from "../core/localstack-env";
+import { runLstkDetect } from "../lib/deployment/lstk-detect";
+import {
+  describeDetectCommand,
+  describeMatch,
+  renderDetectReport,
+  renderSupportSummary,
+  resolveDeployTarget,
+  samBuildTemplate,
+  type DetectOutcome,
+} from "../lib/deployment/lstk-detect.logic";
+import { codeFence, codeSpan, escapeText } from "../lib/iam/iam-explain.logic";
 
 // Define the schema for tool parameters
 export const schema = {
   action: z
-    .enum(["deploy", "destroy", "create-stack", "delete-stack"])
+    .enum(["deploy", "destroy", "create-stack", "delete-stack", "detect"])
     .describe(
-      "The action to perform: 'deploy'/'destroy' for CDK/Terraform, or 'create-stack'/'delete-stack' for CloudFormation."
+      "The action to perform: 'deploy'/'destroy' for CDK, Terraform or SAM/CloudFormation projects, 'create-stack'/'delete-stack' for a single CloudFormation template, or 'detect' to check a project before deploying it: which IaC tool it uses and whether LocalStack and your license support its resources (nothing is deployed)."
     ),
   projectType: z
     .enum(["cdk", "terraform", "sam", "auto"])
     .default("auto")
     .describe(
-      "The type of project. 'auto' (default) infers from files. Specify 'cdk', 'terraform', 'cloudformation', or 'sam' to override."
+      "The type of project for 'deploy'/'destroy'. 'auto' (default) lets lstk detect it. Specify 'cdk', 'terraform', or 'sam' (also for plain CloudFormation templates) to override."
     ),
   directory: z
     .string()
     .optional()
     .describe(
       "The required path to the project directory containing your infrastructure-as-code files."
+    ),
+  unsupported: z
+    .boolean()
+    .optional()
+    .describe(
+      "Only for 'detect': list every resource LocalStack does not support or your license does not include, with its type and location."
     ),
   variables: z
     .record(z.string(), z.string())
@@ -75,7 +90,8 @@ export const schema = {
 // Define tool metadata
 export const metadata: ToolMetadata = {
   name: "localstack-deployer",
-  description: "Deploys or destroys AWS infrastructure on LocalStack using CDK, Terraform, or SAM.",
+  description:
+    "Deploys or destroys AWS infrastructure on LocalStack using CDK, Terraform, or SAM/CloudFormation, or checks a project before deploying it ('detect': which IaC tool it uses, and which resources LocalStack or your license does not support).",
   annotations: {
     title: "LocalStack Deployer",
     readOnlyHint: false,
@@ -89,6 +105,7 @@ export default async function localstackDeployer({
   action,
   projectType,
   directory,
+  unsupported,
   variables,
   stackName,
   templatePath,
@@ -102,6 +119,7 @@ export default async function localstackDeployer({
       action,
       projectType,
       directory,
+      unsupported,
       stackName,
       templatePath,
       variables,
@@ -112,6 +130,53 @@ export default async function localstackDeployer({
     async () => {
       const preflightError = await runPreflights([requireAuthToken(), requireLocalStackRunning()]);
       if (preflightError) return preflightError;
+
+      if (unsupported !== undefined && action !== "detect") {
+        return ResponseBuilder.error(
+          "Invalid Parameter",
+          "The parameter 'unsupported' applies only to action 'detect'."
+        );
+      }
+
+      if (action === "detect") {
+        const ignored = Object.entries({
+          projectType: projectType && projectType !== "auto" ? projectType : undefined,
+          variables,
+          stackName,
+          templatePath,
+          s3Bucket,
+          resolveS3,
+          saveParams,
+        })
+          .filter(([, value]) => value !== undefined)
+          .map(([name]) => name);
+        if (ignored.length > 0) {
+          return ResponseBuilder.error(
+            "Invalid Parameter",
+            `Action 'detect' takes only 'directory' and 'unsupported'; remove ${ignored
+              .map((name) => `'${name}'`)
+              .join(", ")}.`
+          );
+        }
+        if (!directory) {
+          return ResponseBuilder.error(
+            "Missing Parameter",
+            "The parameter 'directory' is required for action 'detect'."
+          );
+        }
+        const directoryError = await checkProjectDirectory(directory);
+        if (directoryError) return directoryError;
+
+        const wantUnsupported = unsupported ?? false;
+        const outcome = await runLstkDetect(path.resolve(directory), wantUnsupported);
+        if (!outcome.ok) return detectError(outcome);
+        return ResponseBuilder.markdown(
+          renderDetectReport(outcome.data, {
+            command: describeDetectCommand(directory, wantUnsupported),
+            unsupported: wantUnsupported,
+          })
+        );
+      }
 
       // The stack name becomes an AWS CLI argument: hold it to CloudFormation's naming rule (or a
       // stack ARN), so it can never read as an option.
@@ -227,60 +292,66 @@ export default async function localstackDeployer({
         }
         const nonNullDirectory = directory as string;
 
-        // Validate the directory up front; a missing cwd otherwise surfaces as a misleading
-        // "spawn lstk ENOENT". Hint differs by run mode (Docker vs npx).
-        const resolvedDir = path.resolve(nonNullDirectory);
-        const dirExists = await fs.promises
-          .stat(resolvedDir)
-          .then((s) => s.isDirectory())
-          .catch(() => false);
-        if (!dirExists) {
-          return ResponseBuilder.error(
-            "Project Directory Not Found",
-            fs.existsSync("/.dockerenv")
-              ? `The directory "${resolvedDir}" was not found inside the container. Bind-mount your project at the same absolute path (\`-v ${resolvedDir}:${resolvedDir}\`) and pass that path as 'directory'.`
-              : `The directory "${resolvedDir}" was not found. Please check the path and try again.`
-          );
-        }
+        const directoryError = await checkProjectDirectory(nonNullDirectory);
+        if (directoryError) return directoryError;
 
-        // Step 1: Project Type Resolution
+        // Step 1: lstk scans the project. With 'auto' it decides the project type; for 'deploy' its
+        // findings (resources LocalStack or the license does not cover) head every answer, so an
+        // agent sees them whether or not the deployment gets far.
+        let projectDirectory = nonNullDirectory;
+        let detectedTemplate: string | undefined;
+        let supportNotice = "";
+        const needsDetect = projectType === "auto" || action === "deploy";
+        const outcome = needsDetect
+          ? await runLstkDetect(path.resolve(nonNullDirectory), action === "deploy")
+          : undefined;
+        if (outcome?.ok && action === "deploy") supportNotice = renderSupportSummary(outcome.data);
+        const withNotice = (response: ReturnType<typeof ResponseBuilder.error>) => {
+          if (supportNotice) response.content[0].text += `\n\n${supportNotice}`;
+          return response;
+        };
+
         if (projectType === "auto") {
-          const inferredType = await inferProjectType(nonNullDirectory);
+          if (!outcome!.ok) return detectError(outcome!);
+          const target = resolveDeployTarget(outcome!.data);
 
-          if (inferredType === "ambiguous") {
+          if (target.kind === "multiple") {
+            return withNotice(
+              ResponseBuilder.error(
+                "Ambiguous Project Type",
+                `lstk found more than one infrastructure project in ${codeSpan(directory)}:
+
+${target.matches.map((m) => `- ${describeMatch(m)}`).join("\n")}
+
+Specify the one to ${action} with \`projectType\` ('cdk', 'terraform' or 'sam').`
+              )
+            );
+          }
+          if (target.kind === "none") {
             return ResponseBuilder.error(
-              "Ambiguous Project Type",
-              `The directory "${directory}" contains multiple infrastructure project types. Please specify the project type explicitly:
+              "No Infrastructure Project Found",
+              `lstk found no Terraform, CDK or SAM/CloudFormation project in ${codeSpan(directory)}.${
+                target.reason ? `\n\nlstk: ${escapeText(target.reason)}` : ""
+              }
 
-- Use \`projectType: 'cdk'\` to deploy as a CDK project
-- Use \`projectType: 'terraform'\` to deploy as a Terraform project
-- Use \`projectType: 'sam'\` to deploy as a SAM project`
+Check the directory path, or specify \`projectType\` explicitly.`
             );
           }
 
-          if (inferredType === "unknown") {
-            return ResponseBuilder.error(
-              "Unknown Project Type",
-              `The directory "${directory}" does not appear to contain recognizable infrastructure-as-code files.
-
-Expected files:
-- **CDK**: \`cdk.json\`, \`app.py\`, \`app.js\`, or \`app.ts\`
-- **Terraform**: \`*.tf\` or \`*.tf.json\` files
-- **SAM**: \`samconfig.toml\` or \`template.yaml/.yml\` with \`AWS::Serverless::*\` resources
-
-Please check the directory path or specify the project type explicitly.`
-            );
-          }
-
-          resolvedProjectType = inferredType as "cdk" | "terraform" | "sam";
+          resolvedProjectType = target.type;
+          projectDirectory = path.join(nonNullDirectory, target.path || ".");
+          detectedTemplate = samBuildTemplate(target.template);
         } else {
+          // An explicit type: lstk's scan only informs, so a failed scan does not stop the deploy.
           resolvedProjectType = projectType as "cdk" | "terraform" | "sam";
         }
 
         // Check Dependencies
         const dependencyCheck = await checkDependencies(resolvedProjectType);
         if (!dependencyCheck.isAvailable) {
-          return ResponseBuilder.error("Dependency Not Available", dependencyCheck.errorMessage!);
+          return withNotice(
+            ResponseBuilder.error("Dependency Not Available", dependencyCheck.errorMessage!)
+          );
         }
 
         // Security Validation
@@ -302,9 +373,17 @@ Please review your variables and ensure they don't contain shell metacharacters 
         return await executeDeploymentCommands(
           resolvedProjectType,
           action,
-          nonNullDirectory,
+          projectDirectory,
           variables,
-          { stackName, templatePath, s3Bucket, resolveS3, saveParams }
+          {
+            stackName,
+            templatePath,
+            detectedTemplatePath: detectedTemplate,
+            s3Bucket,
+            resolveS3,
+            saveParams,
+          },
+          supportNotice
         );
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : String(error);
@@ -316,6 +395,38 @@ Please check the directory path and ensure all prerequisites are met.`
         );
       }
     }
+  );
+}
+
+/**
+ * Checks the project directory up front; a missing cwd otherwise surfaces as a misleading
+ * "spawn lstk ENOENT". The hint differs by run mode (Docker vs npx).
+ */
+async function checkProjectDirectory(directory: string) {
+  const resolvedDir = path.resolve(directory);
+  const dirExists = await fs.promises
+    .stat(resolvedDir)
+    .then((s) => s.isDirectory())
+    .catch(() => false);
+  if (dirExists) return null;
+  return ResponseBuilder.error(
+    "Project Directory Not Found",
+    fs.existsSync("/.dockerenv")
+      ? `The directory ${codeSpan(resolvedDir)} was not found inside the container. Bind-mount your project at the same absolute path (${codeSpan(`-v ${resolvedDir}:${resolvedDir}`)}) and pass that path as 'directory'.`
+      : `The directory ${codeSpan(resolvedDir)} was not found. Please check the path and try again.`
+  );
+}
+
+/** An error lstk reported for `deploy detect`, with the commands it suggests */
+function detectError(outcome: Extract<DetectOutcome, { ok: false }>) {
+  if (outcome.code === "LSTK_NOT_INSTALLED") {
+    return ResponseBuilder.error("Dependency Not Available", outcome.message);
+  }
+  const actions = outcome.actions.filter((a) => a.command).map((a) => `- ${codeSpan(a.command)}`);
+  return ResponseBuilder.error(
+    `lstk deploy detect failed (${escapeText(outcome.code)})`,
+    (outcome.message.includes("\n") ? codeFence(outcome.message) : escapeText(outcome.message)) +
+      (actions.length ? `\n\nSuggested by lstk:\n${actions.join("\n")}` : "")
   );
 }
 
@@ -354,10 +465,13 @@ async function executeDeploymentCommands(
   samOptions?: {
     stackName?: string;
     templatePath?: string;
+    /** The template lstk found, used only when neither the call nor samconfig.toml names one */
+    detectedTemplatePath?: string;
     s3Bucket?: string;
     resolveS3?: boolean;
     saveParams?: boolean;
-  }
+  },
+  supportNotice = ""
 ) {
   const absoluteDirectory = path.resolve(directory);
   const baseTitle = `🚀 LocalStack ${projectType.toUpperCase()} ${action === "deploy" ? "Deployment" : "Destruction"}`;
@@ -367,7 +481,7 @@ async function executeDeploymentCommands(
       : projectType === "sam"
         ? await executeSamCommands(action, absoluteDirectory, variables, samOptions)
         : await executeCdkCommands(action, absoluteDirectory, variables);
-  const report = formatDeploymentReport(baseTitle, events);
+  const report = formatDeploymentReport(baseTitle, events, supportNotice);
   return ResponseBuilder.markdown(report);
 }
 
@@ -495,6 +609,8 @@ async function executeSamCommands(
   samOptions?: {
     stackName?: string;
     templatePath?: string;
+    /** The template lstk found, used only when neither the call nor samconfig.toml names one */
+    detectedTemplatePath?: string;
     s3Bucket?: string;
     resolveS3?: boolean;
     saveParams?: boolean;
@@ -507,7 +623,10 @@ async function executeSamCommands(
 
   const resolvedStackName = samOptions?.stackName || defaults.stackName || inferredStackName;
   const resolvedRegion = "us-east-1"; // Not configurable at the moment
-  const resolvedTemplatePath = samOptions?.templatePath || defaults.templatePath;
+  // Only `sam build` reads the source template. `sam deploy` takes the one the build wrote to
+  // .aws-sam/build/, whose functions carry their installed dependencies.
+  const resolvedTemplatePath =
+    samOptions?.templatePath || defaults.templatePath || samOptions?.detectedTemplatePath;
   const resolvedS3Bucket = samOptions?.s3Bucket || defaults.s3Bucket;
   const shouldResolveS3 = samOptions?.resolveS3 ?? defaults.resolveS3 ?? !resolvedS3Bucket;
   const shouldSaveParams = samOptions?.saveParams ?? defaults.saveParams ?? false;
@@ -548,9 +667,6 @@ async function executeSamCommands(
       "CAPABILITY_IAM",
       "CAPABILITY_NAMED_IAM",
     ];
-    if (resolvedTemplatePath) {
-      deployArgs.push("--template-file", resolvedTemplatePath);
-    }
     if (resolvedS3Bucket) {
       deployArgs.push("--s3-bucket", resolvedS3Bucket);
     } else if (shouldResolveS3) {

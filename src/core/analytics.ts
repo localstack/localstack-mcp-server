@@ -52,6 +52,7 @@ export const TOOL_ARG_ALLOWLIST: Record<string, string[]> = {
     "action",
     "projectType",
     "directory",
+    "unsupported",
     "stackName",
     "templatePath",
     "s3Bucket",

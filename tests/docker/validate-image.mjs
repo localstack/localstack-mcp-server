@@ -26,6 +26,7 @@
  * Env knobs:
  *   HARNESS_DEPLOY_DIR   In-container path to the terraform sample (default /work/data/sample-terraform)
  *   HARNESS_CDK_DIR      In-container path to the CDK sample (default /work/data/sample-cdk)
+ *   HARNESS_UNSUPPORTED_DIR In-container path to the detect fixture (default /work/data/sample-unsupported)
  *   HARNESS_TOKEN_REAL   "1" if LOCALSTACK_AUTH_TOKEN is a real/valid token (affects Pro-tool expectations)
  *   HARNESS_SKIP         Comma-separated scenario keys to skip (e.g. "deploy,extensions")
  *   HARNESS_NO_CLEANUP   "1" to leave LocalStack running afterwards
@@ -50,6 +51,7 @@ const serverArgs = argv.slice(sep + 2);
 
 const DEPLOY_DIR = process.env.HARNESS_DEPLOY_DIR || "/work/data/sample-terraform";
 const CDK_DIR = process.env.HARNESS_CDK_DIR || "/work/data/sample-cdk";
+const UNSUPPORTED_DIR = process.env.HARNESS_UNSUPPORTED_DIR || "/work/data/sample-unsupported";
 const SQL_FILE = process.env.HARNESS_SQL_FILE || "/work/data/sample-sql/snowflake_test.sql";
 const TOKEN_REAL = process.env.HARNESS_TOKEN_REAL === "1";
 const SKIP = new Set(
@@ -860,6 +862,29 @@ async function main() {
         } catch {}
       }
       record("ephemeral", "ephemeral-instances", false, String(e.message));
+    }
+  }
+
+  // 6j. deployer detect — the bundled lstk reaches the emulator as LSTK_ENDPOINT_URL for the license.
+  if (!SKIP.has("detect")) {
+    try {
+      const r = await callTool(
+        "localstack-deployer",
+        { action: "detect", directory: UNSUPPORTED_DIR, unsupported: true },
+        120000
+      );
+      const ok =
+        !r.isError &&
+        r.text.includes("AWS::GameLift::Fleet") &&
+        !/did not check which resources your license includes/.test(r.text);
+      record(
+        "detect",
+        "localstack-deployer detect --unsupported (lstk deploy detect)",
+        ok,
+        snip(r.text, 600)
+      );
+    } catch (e) {
+      record("detect", "deployer detect", false, String(e.message));
     }
   }
 

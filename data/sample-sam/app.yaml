@@ -1,0 +1,13 @@
+# A SAM app whose template is not named template.yaml, and whose function needs a dependency
+# that only `sam build` installs. The MCP tool tests deploy it with projectType 'auto' and invoke
+# the function: it works only if `sam deploy` deployed the build output, not the source.
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  Function:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: mcp-sample-sam-function
+      Runtime: nodejs22.x
+      Handler: index.handler
+      CodeUri: src/

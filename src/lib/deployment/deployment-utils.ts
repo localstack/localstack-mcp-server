@@ -1,6 +1,4 @@
 import { runCommand } from "../../core/command-runner";
-import fs from "fs";
-import path from "path";
 
 export interface DependencyCheckResult {
   isAvailable: boolean;
@@ -9,7 +7,7 @@ export interface DependencyCheckResult {
   errorMessage?: string;
 }
 
-export type ProjectType = "cdk" | "terraform" | "sam" | "cloudformation" | "ambiguous" | "unknown";
+export type ProjectType = "cdk" | "terraform" | "sam";
 
 export const LSTK_INSTALL_MESSAGE = `❌ lstk is not installed or not available in PATH.
 
@@ -82,74 +80,6 @@ export async function checkDependencies(
     tool: `lstk ${projectType}`,
     version: `${lstk.stdout.trim()}; ${wrapped.stdout.trim().split("\n")[0]}`,
   };
-}
-
-/**
- * Infer the project type by inspecting the contents of the given directory
- * @param directory The path to the project directory
- * @returns Promise with the inferred project type
- */
-export async function inferProjectType(directory: string): Promise<ProjectType> {
-  try {
-    const stats = await fs.promises.stat(directory);
-    if (!stats.isDirectory()) {
-      throw new Error(`Path ${directory} is not a directory`);
-    }
-
-    const files = await fs.promises.readdir(directory);
-
-    const hasCdkJson = files.includes("cdk.json");
-    const hasCdkFiles = files.some(
-      (file) =>
-        file.startsWith("cdk.") || file === "app.py" || file === "app.js" || file === "app.ts"
-    );
-
-    const hasTerraformFiles = files.some(
-      (file) => file.endsWith(".tf") || file.endsWith(".tf.json")
-    );
-
-    const hasTemplateYaml = files.includes("template.yaml") || files.includes("template.yml");
-    const hasSamConfig = files.includes("samconfig.toml");
-
-    let hasServerlessResources = false;
-    if (hasTemplateYaml) {
-      const samTemplateFile = files.includes("template.yaml") ? "template.yaml" : "template.yml";
-      try {
-        const templateContent = await fs.promises.readFile(
-          path.join(directory, samTemplateFile),
-          "utf-8"
-        );
-        hasServerlessResources = /AWS::Serverless::[A-Za-z]+/.test(templateContent);
-      } catch {
-        hasServerlessResources = false;
-      }
-    }
-
-    const hasCloudFormationTemplates = files.some(
-      (file) => file.endsWith(".yaml") || file.endsWith(".yml")
-    );
-
-    const isCdk = hasCdkJson || hasCdkFiles;
-    const isTerraform = hasTerraformFiles;
-    const isSam = hasSamConfig || hasServerlessResources;
-    const isCloudFormation = hasCloudFormationTemplates && !isSam;
-
-    if ([isCdk, isTerraform, isSam, isCloudFormation].filter(Boolean).length > 1) {
-      return "ambiguous";
-    } else if (isCdk) {
-      return "cdk";
-    } else if (isTerraform) {
-      return "terraform";
-    } else if (isSam) {
-      return "sam";
-    } else if (isCloudFormation) {
-      return "cloudformation";
-    } else {
-      return "unknown";
-    }
-  } catch (error) {
-    return "unknown";
-  }
 }
 
 /**

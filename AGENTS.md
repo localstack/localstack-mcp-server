@@ -433,6 +433,9 @@ Decisions not settled yet. Ask the user before acting on one, and move the answe
   - Is this the intended contract?
   - If the server runs a command lstk refuses an endpoint for, must it also remove the endpoint variables it
     inherited from the user's shell?
+  - Decided for `lstk deploy detect` only (the deployer's `detect` action and `projectType: auto`): it gets
+    `LSTK_ENDPOINT_URL` and a minimal environment with no `AWS_*` variable (`src/lib/deployment/lstk-detect.ts`).
+    The other lstk calls are still open.
 - **Whether to deprecate `localstack-iam-policy-analyzer` (product decision).** Its jobs are covered by the IAM
   actions of `localstack-app-inspector`, which the analyzer's description and responses recommend. In the agentic
   evaluation, agents with both tools never picked the analyzer, deprecated or not, and an agent with only the
