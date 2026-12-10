@@ -1,28 +1,24 @@
-import { connectionAddArgs, noCurrentDatabaseHint } from "./snowflake-sql.logic";
+import { noCurrentDatabaseHint, temporaryConnectionArgs } from "./snowflake-sql.logic";
 
-describe("connectionAddArgs", () => {
-  test("sets the credentials, host and port, and no session context", () => {
-    const args = connectionAddArgs({ name: "localstack", host: "sf.example", port: "4566" });
+describe("temporaryConnectionArgs", () => {
+  test("passes the credentials, host and port, and no session context", () => {
+    const args = temporaryConnectionArgs({ host: "sf.example", port: "4566" });
 
     expect(args).toEqual([
-      "connection",
-      "add",
-      "--connection-name",
-      "localstack",
+      "--temporary-connection",
+      "--account",
+      "test",
       "--user",
       "test",
       "--password",
       "test",
-      "--account",
-      "test",
-      "--port",
-      "4566",
       "--host",
       "sf.example",
-      "--no-interactive",
+      "--port",
+      "4566",
     ]);
     // New sessions start with no current database, schema, warehouse or role, as in Snowflake.
-    for (const flag of ["--role", "--warehouse", "--database", "--schema"]) {
+    for (const flag of ["--role", "--warehouse", "--database", "--schema", "--connection"]) {
       expect(args).not.toContain(flag);
     }
   });
