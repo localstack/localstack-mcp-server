@@ -31,17 +31,29 @@ type Reply = { stdout?: string; stderr?: string; exitCode?: number };
 const reply = ({ stdout = "", stderr = "", exitCode = 0 }: Reply) =>
   ({ stdout, stderr, exitCode }) as any;
 
-/** Answers the snow CLI: version check, an empty connection list, connection add, then `sql`. */
+/** Answers the snow CLI: the version check, then `sql`. Any other subcommand is a failure. */
 function fakeSnow(sql: Reply) {
   mockedRun.mockImplementation(async (_cmd: string, args: readonly string[] = []) => {
     if (args[0] === "--version") return reply({ stdout: "Snowflake CLI version: 3.34.0" });
-    if (args[0] === "connection" && args[1] === "list") return reply({ stdout: "[]" });
-    if (args[0] === "connection" && args[1] === "add")
-      return reply({ stdout: "Wrote new connection" });
     if (args[0] === "sql") return reply(sql);
     throw new Error(`unexpected snow call: ${args.join(" ")}`);
   });
 }
+
+/** The connection the tool passes on every call: no saved profile, no session context. */
+const connection = (port = "4566") => [
+  "--temporary-connection",
+  "--account",
+  "test",
+  "--user",
+  "test",
+  "--password",
+  "test",
+  "--host",
+  "snowflake.localhost.localstack.cloud",
+  "--port",
+  port,
+];
 
 const snowCalls = (sub: string) =>
   mockedRun.mock.calls.filter(([, args]) => (args ?? []).join(" ").startsWith(sub));
@@ -66,17 +78,27 @@ describe("localstack-snowflake-client", () => {
     expect(metadata.description).toMatch(/fully qualified/i);
   });
 
-  test("creates the connection without a test database, schema, warehouse or role", async () => {
+  test("passes the connection on every call, without saving or reading a profile", async () => {
     fakeSnow({ stdout: "+----+\n| 1 |\n+----+" });
 
     const result = await call({ action: "execute", query: "SELECT 1" });
 
     expect(result.isError).toBeFalsy();
-    const [[, addArgs]] = snowCalls("connection add");
-    for (const flag of ["--role", "--warehouse", "--database", "--schema"]) {
-      expect(addArgs).not.toContain(flag);
-    }
-    expect(addArgs).toEqual(expect.arrayContaining(["--port", "4566", "--no-interactive"]));
+    expect(snowCalls("connection")).toHaveLength(0);
+    const [[, sqlArgs]] = snowCalls("sql");
+    expect(sqlArgs).toEqual(["sql", ...connection(), "--query", "SELECT 1"]);
+  });
+
+  test("uses LOCALSTACK_PORT as it is at the time of the call", async () => {
+    fakeSnow({ stdout: "ok" });
+
+    process.env.LOCALSTACK_PORT = "4567";
+    await call({ action: "execute", query: "SELECT 1" });
+    process.env.LOCALSTACK_PORT = "4600";
+    await call({ action: "execute", query: "SELECT 1" });
+
+    const ports = snowCalls("sql").map(([, args]) => args![args!.indexOf("--port") + 1]);
+    expect(ports).toEqual(["4567", "4600"]);
   });
 
   test("passes database and schema to snow sql when given", async () => {
@@ -92,8 +114,7 @@ describe("localstack-snowflake-client", () => {
     const [[, sqlArgs]] = snowCalls("sql");
     expect(sqlArgs).toEqual([
       "sql",
-      "--connection",
-      "localstack",
+      ...connection(),
       "--query",
       "CREATE TABLE t (id INT)",
       "--dbname",
@@ -101,6 +122,30 @@ describe("localstack-snowflake-client", () => {
       "--schemaname",
       "public",
     ]);
+  });
+
+  test("check-connection runs SELECT CURRENT_VERSION() over the same connection", async () => {
+    fakeSnow({ stdout: "| CURRENT_VERSION() |\n| 9.1.0 |" });
+
+    const result = await call({ action: "check-connection" });
+
+    expect(result.isError).toBeFalsy();
+    expect(text(result)).toContain("9.1.0");
+    const [[, sqlArgs]] = snowCalls("sql");
+    expect(sqlArgs).toEqual(["sql", ...connection(), "--query", "SELECT CURRENT_VERSION()"]);
+  });
+
+  test("check-connection reports a failed connection as an error", async () => {
+    fakeSnow({
+      stderr:
+        "Could not connect to Snowflake. Reason: 250001: Could not connect to Snowflake backend",
+      exitCode: 1,
+    });
+
+    const result = await call({ action: "check-connection" });
+
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain("250001");
   });
 
   test("turns 090105 (no current database) into a hint, as an error", async () => {
