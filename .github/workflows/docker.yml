@@ -83,6 +83,9 @@ jobs:
           LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
           HARNESS_TOKEN_REAL: ${{ secrets.LOCALSTACK_AUTH_TOKEN != '' && '1' || '0' }}
           HARNESS_SKIP: cloudpods,ephemeral,replicator,chaos
+          # localstack/snowflake:latest is the v2026.12 emulator, which does not serve
+          # /_localstack/licenseinfo yet. Remove once a Snowflake release serves it.
+          HARNESS_SNOWFLAKE_NO_LICENSEINFO: "1"
         run: |
           npm ci --prefix data/sample-cdk
           node tests/docker/validate-image.mjs -- \
@@ -92,6 +95,27 @@ jobs:
               --add-host snowflake.localhost.localstack.cloud:host-gateway \
               -e LOCALSTACK_AUTH_TOKEN \
               -e LOCALSTACK_HOSTNAME=host.docker.internal \
+              -v "$PWD/data:/work/data" \
+              ${{ env.IMAGE_NAME }}:ci
+
+      # The full Snowflake flow on the last Python image, the version before v2026.12, which
+      # users can still pin with LOCALSTACK_SNOWFLAKE_IMAGE_NAME. The tag is fixed on purpose:
+      # newer releases are the v2026.12 emulator, which the step above tests.
+      - name: Integration test Snowflake (Python image)
+        if: matrix.arch == 'amd64'
+        env:
+          LOCALSTACK_AUTH_TOKEN: ${{ secrets.LOCALSTACK_AUTH_TOKEN }}
+          HARNESS_TOKEN_REAL: ${{ secrets.LOCALSTACK_AUTH_TOKEN != '' && '1' || '0' }}
+          HARNESS_SKIP: prompt,docs,status,start,aws,logs,state,cloudpods,appinspector,chaos,iam,replicator,ephemeral,deploy,deploy-cdk,extensions,restart,stop
+        run: |
+          node tests/docker/validate-image.mjs -- \
+            docker run -i --rm \
+              -v /var/run/docker.sock:/var/run/docker.sock \
+              --add-host host.docker.internal:host-gateway \
+              --add-host snowflake.localhost.localstack.cloud:host-gateway \
+              -e LOCALSTACK_AUTH_TOKEN \
+              -e LOCALSTACK_HOSTNAME=host.docker.internal \
+              -e LOCALSTACK_SNOWFLAKE_IMAGE_NAME=localstack/snowflake:1.7.1 \
               -v "$PWD/data:/work/data" \
               ${{ env.IMAGE_NAME }}:ci
 
