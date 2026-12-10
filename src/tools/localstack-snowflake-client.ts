@@ -11,6 +11,7 @@ import {
 import { ResponseBuilder } from "../core/response-builder";
 import { ProFeature } from "../lib/localstack/license-checker";
 import { withToolAnalytics } from "../core/analytics";
+import { connectionAddArgs, noCurrentDatabaseHint } from "../lib/snowflake/snowflake-sql.logic";
 
 const SNOWFLAKE_CONNECTION_NAME = "localstack";
 const SNOWFLAKE_ROUTING_HOST = "snowflake.localhost.localstack.cloud";
@@ -48,7 +49,7 @@ export const schema = {
 export const metadata: ToolMetadata = {
   name: "localstack-snowflake-client",
   description:
-    "Execute SQL queries and commands against the LocalStack Snowflake emulator using the Snowflake CLI (snow). Use this to run SELECT queries, DDL (CREATE/DROP), DML (INSERT/UPDATE/DELETE), SHOW DATABASES/SCHEMAS/TABLES, DESCRIBE TABLE, and any other Snowflake SQL.",
+    "Execute SQL queries and commands against the LocalStack Snowflake emulator using the Snowflake CLI (snow). Use this to run SELECT queries, DDL (CREATE/DROP), DML (INSERT/UPDATE/DELETE), SHOW DATABASES/SCHEMAS/TABLES, DESCRIBE TABLE, and any other Snowflake SQL. Every call starts a new session with no current database or schema, as in Snowflake: create the database first, then pass database and schema, or use fully qualified names (db.schema.table).",
   annotations: { title: "LocalStack Snowflake Client" },
 };
 
@@ -62,31 +63,11 @@ async function requireSnowflakeConnectionProfile() {
 
   const addResult = await runCommand(
     "snow",
-    [
-      "connection",
-      "add",
-      "--connection-name",
-      SNOWFLAKE_CONNECTION_NAME,
-      "--user",
-      "test",
-      "--password",
-      "test",
-      "--account",
-      "test",
-      "--role",
-      "test",
-      "--warehouse",
-      "test",
-      "--database",
-      "test",
-      "--schema",
-      "test",
-      "--port",
-      getSnowflakePort(),
-      "--host",
-      getSnowflakeHost(),
-      "--no-interactive",
-    ],
+    connectionAddArgs({
+      name: SNOWFLAKE_CONNECTION_NAME,
+      host: getSnowflakeHost(),
+      port: getSnowflakePort(),
+    }),
     { env: { ...process.env } }
   );
   const combined = `${addResult.stdout || ""}\n${addResult.stderr || ""}`.toLowerCase();
@@ -172,9 +153,12 @@ export default async function localstackSnowflakeClient({
       result.error?.message ||
       "Unknown error"
     ).trim();
+    const hint = noCurrentDatabaseHint(rawError);
     return ResponseBuilder.error(
       "Command Failed",
-      `${rawError}\n\nCheck Snowflake feature coverage: https://docs.localstack.cloud/snowflake/feature-coverage/`
+      hint
+        ? `${rawError}\n\n${hint}`
+        : `${rawError}\n\nCheck Snowflake feature coverage: https://docs.localstack.cloud/snowflake/feature-coverage/`
     );
   });
 }
