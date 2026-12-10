@@ -1420,17 +1420,17 @@
   dependencies:
     playwright "1.65.1"
 
-"@posthog/core@^1.69.2":
-  version "1.69.9"
-  resolved "https://registry.yarnpkg.com/@posthog/core/-/core-1.69.9.tgz#071e473765d9871b34bb1d9816df4fcea86b2206"
-  integrity sha512-MX4mYFHDSd7axg10IqcK3ZNrFis2U+ESdEupM+aGxhYgUhf/gNKdWzZWEbkl4oqJhx1rZBF+/rmt+exuqx/cKQ==
+"@posthog/core@^1.69.3":
+  version "1.71.5"
+  resolved "https://registry.yarnpkg.com/@posthog/core/-/core-1.71.5.tgz#e4150d5d90c9e1d413eb400722766441755f2b00"
+  integrity sha512-Pb4naVWUO6EwdlB1PkBp0sQxQVCTFPCYD1uHIktlIOWbsiwxz85KyHjrGMaj80evf6H4dC7IJXXMQMXi0jInSQ==
   dependencies:
-    "@posthog/types" "^1.428.0"
+    "@posthog/types" "^1.428.1"
 
-"@posthog/types@^1.428.0":
-  version "1.428.0"
-  resolved "https://registry.yarnpkg.com/@posthog/types/-/types-1.428.0.tgz#8018cfe956c3a89b4d3707bbc37ecf19cbde6d9a"
-  integrity sha512-L/sVni5NqCy1bgXvHPQo5bQiTRY5OHMxKU2m4dN8GyrjoHn1+c/zpQXauS7kBhVjVgr4F6kHfBTx3WKSnQnfrQ==
+"@posthog/types@^1.428.1":
+  version "1.428.1"
+  resolved "https://registry.yarnpkg.com/@posthog/types/-/types-1.428.1.tgz#c25f7361b32c0ec8498e3624e4d7a015a2f99da7"
+  integrity sha512-Aq35UVDX/fUIlsfIYtau18Rn10ZCcNy9fEwkED6GfsvCjYn+VGE1EtXj/qZN+3RmBkltBxRAzNw2XTXgxuXD7Q==
 
 "@protobufjs/aspromise@^1.1.1", "@protobufjs/aspromise@^1.1.2":
   version "1.1.2"
@@ -1886,9 +1886,9 @@
   integrity sha512-UycprH3T6n3jH0k44NHMa7pnFHGu/N05MjojYr+Mc6I7obkoLIJujSWwin1pCvdy/eOxrI/l3uDLQsmcrOb4ug==
 
 "@xmcp-dev/compiler@^1.9.0":
-  version "1.13.3"
-  resolved "https://registry.yarnpkg.com/@xmcp-dev/compiler/-/compiler-1.13.3.tgz#f7467dd08dec8fc51def51d0e66c1842773c69bf"
-  integrity sha512-9U3huzian1t79q9oKTRDbeI0FUnPRuxWxwX2shkBFggCBB8IsnANuDpZOTzJkRDMZesnjguVMyjiPC+vTKnuSQ==
+  version "1.13.4"
+  resolved "https://registry.yarnpkg.com/@xmcp-dev/compiler/-/compiler-1.13.4.tgz#b710ece6759da77ef20647d9c1d8e0f209982c31"
+  integrity sha512-9sTKA8AKYLO9vuOPX4Nh6UnpueMMCiewW1Hv20+AQByI6qjU2YuenfxRQ0icfdwVz0OGn/TeR4Frv5HQ1jN0Jw==
   dependencies:
     "@rspack/core" "^2.3.2"
     postcss-loader "^8.2.1"
@@ -2773,9 +2773,9 @@ escape-string-regexp@^4.0.0:
   integrity sha512-TtpcNJ3XAzx3Gq8sWRzJaVajRs0uVxA2YAkdb1jm2YkPz4G6egUFAyA3n5vtEIZefPk5Wa4UXbKuS5fKkJWdgA==
 
 eslint-config-prettier@^10.1.8:
-  version "10.1.8"
-  resolved "https://registry.yarnpkg.com/eslint-config-prettier/-/eslint-config-prettier-10.1.8.tgz#15734ce4af8c2778cc32f0b01b37b0b5cd1ecb97"
-  integrity sha512-82GZUjRS0p/jganf6q1rEO25VSoHH0hKPCTrgillPjdI/3bgBhAE1QzHrHTizjpRvy6pGAvKjDJtk2pF9NDq8w==
+  version "10.1.9"
+  resolved "https://registry.yarnpkg.com/eslint-config-prettier/-/eslint-config-prettier-10.1.9.tgz#748a96b6537d6dae9580b29e26014c4fbe791faa"
+  integrity sha512-JnOR0K4u67CWOiSS3vaduGlLUWS32lGiyglMIV6AyvK9DBRpS+QhR2ESKaUe2eWGRsdVmrxy77yaOk2hzDa4Bg==
 
 esprima@^4.0.0:
   version "4.0.1"
@@ -4675,12 +4675,12 @@ postcss-loader@^8.2.1:
     jiti "^2.5.1"
     semver "^7.6.2"
 
-posthog-node@6.0.6:
-  version "6.0.6"
-  resolved "https://registry.yarnpkg.com/posthog-node/-/posthog-node-6.0.6.tgz#40cef579963b2d7f5ab48871c3153f3e8a23ea59"
-  integrity sha512-7FMMQ4fk4Uqg/w2zpKVS8/Yv0doIz0HRcWML4WhxDTqqkS7eyXCvfGUuh+wLJbWYvdSm/7QNu9eeL31++G/dOw==
+posthog-node@6.2.1:
+  version "6.2.1"
+  resolved "https://registry.yarnpkg.com/posthog-node/-/posthog-node-6.2.1.tgz#2df28455b5097fb5548a0bb99c762621f6f5dae0"
+  integrity sha512-0DjMZjO+yARJLjtCJHwVxxRBIH/v3DTU2ae98KfuJnsswZxsh2m5FNuBgrCnw/UiHHG5owSJMrkbBCw19s3zdw==
   dependencies:
-    "@posthog/core" "^1.69.2"
+    "@posthog/core" "^1.69.3"
 
 prettier@^3.9.10:
   version "3.10.1"
@@ -5583,9 +5583,9 @@ wsl-utils@^0.1.0:
     is-wsl "^3.1.0"
 
 xmcp@^1.9.0:
-  version "1.13.3"
-  resolved "https://registry.yarnpkg.com/xmcp/-/xmcp-1.13.3.tgz#fb6e510ed3eafb629677b3c54fab6bad2df66075"
-  integrity sha512-eRZXN2WfyXf5QeijlJpCDpIJ29k7RgWw8IxXomHxTinqXRrRoYhFhyVIK7Tbe5F98Nqx8uEtJyuxxIDZ5s16Ng==
+  version "1.13.4"
+  resolved "https://registry.yarnpkg.com/xmcp/-/xmcp-1.13.4.tgz#91bd7456d5d154cf790307fd31517f7c1548218d"
+  integrity sha512-9Nob9hMqIsBXlDRRcczJaJB7zpfLSDtT9mjx5+Xg/a2cdvC0DggkgSPB2IoGHEqzzLt/nKak1gbJYtUfjzysmg==
 
 xml-naming@^0.3.0:
   version "0.3.0"
