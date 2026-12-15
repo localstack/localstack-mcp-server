@@ -92,6 +92,21 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
  && ln -s /opt/snowflake-cli/bin/snow /usr/local/bin/snow \
  && snow --version
 
+# The Azure CLI for localstack-azure-client, on the image's python3 from its own uv project
+# rather than Microsoft's apt package (a second Python plus bytecode, about twice the size). No
+# bytecode is compiled here: `az` writes it on first use of each module, while the container
+# runs. Microsoft's own packages also drop the SDKs' async clients (aio), which az never imports.
+RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=docker/tools/azure,target=/tmp/tools/azure \
+    UV_PROJECT_ENVIRONMENT=/opt/azure-cli \
+      uv sync --project /tmp/tools/azure --locked --no-install-project --no-build \
+        --python /usr/bin/python3 \
+ && find /opt/azure-cli/lib -type d \( -name tests -o -name test \) -prune -exec rm -rf '{}' + \
+ && find /opt/azure-cli/lib/python3.11/site-packages/azure/mgmt -type d -name aio -prune -exec rm -rf '{}' + \
+ && ln -s /opt/azure-cli/bin/az /usr/local/bin/az \
+ && az version
+
 # lstk wraps the AWS CLI, terraform, cdk, and sam. aws-cdk >= 2.1138 honors the
 # CDK_S3_FORCE_PATH_STYLE that lstk sets, so S3 assets reach host.docker.internal path-style.
 COPY docker/tools/npm/package.json docker/tools/npm/package-lock.json /opt/image-tools/npm/

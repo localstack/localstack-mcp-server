@@ -1,0 +1,16 @@
+# Azure CLI for the Docker image. Not a Python package: the Dockerfile installs this project's
+# locked dependencies (uv.lock) into a venv of their own. Dependabot updates both files.
+# Installed from PyPI onto the image's python3 rather than from Microsoft's apt package, which
+# bundles a second Python and precompiled bytecode and is about twice the size.
+[project]
+name = "image-tool-azure-cli"
+version = "0"
+# The image's python3 (Debian bookworm).
+requires-python = "==3.11.*"
+dependencies = ["azure-cli==2.93.0"]
+
+[tool.uv]
+package = false
+# Only resolve releases at least a week old. The cooldown in .github/dependabot.yml matches,
+# so Dependabot never proposes a version uv refuses to lock.
+exclude-newer = "1 week"

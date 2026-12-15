@@ -8,7 +8,7 @@
 - Relative file paths in commands resolve against `LOCALSTACK_AZ_WORKDIR`, by default the directory the MCP client starts the server in.
 - For an operation that has no `az` command, use [`az rest`](https://learn.microsoft.com/cli/azure/reference-index#az-rest), which sends a raw HTTP request to the Azure API. Give it a relative URL, such as `/subscriptions/{subscriptionId}/resourcegroups?api-version=2021-04-01`. A `management.azure.com` URL is turned into a relative one. Any other absolute URL must be https on a `localhost.localstack.cloud` name, such as `https://azure.localhost.localstack.cloud:4566/...`, the names the emulator's certificate is for.
 - `az` reaches only the emulator: see [What `az` can reach](#what-az-can-reach).
-- The Docker image does not include the Azure CLI yet: run the server with npx or from source to use the Azure tool.
+- The Docker image includes the Azure CLI. Mount the files your commands use and set `LOCALSTACK_AZ_WORKDIR` to the mount (see [DOCKER.md](./DOCKER.md#azure-cli)). The image has no Azure CLI extensions or `bicep`, and its Azure CLI profile lasts only as long as the container.
 
 ## What `az` can reach
 
