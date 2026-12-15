@@ -1,35 +1,33 @@
 /**
  * Pure helpers for localstack-snowflake-client.
  *
- * Sessions on the Snowflake emulator start with no current database, schema, warehouse or
- * role, as in Snowflake, and v2026.12 creates no TEST database. The saved connection
- * therefore sets none of them, and the errors that follow from it carry a hint.
+ * The tool passes its connection to snow on every call (a temporary connection) instead of
+ * saving a profile, so another profile of the same name, an old one with a session context,
+ * or a changed LOCALSTACK_PORT cannot change where or how it connects. Sessions on the
+ * Snowflake emulator start with no current database, schema, warehouse or role, as in
+ * Snowflake, and v2026.12 creates no TEST database: the connection sets none of them, and the
+ * errors that follow from it carry a hint.
  */
 
 export interface ConnectionTarget {
-  name: string;
   host: string;
   port: string;
 }
 
-/** Arguments for `snow connection add`: credentials, host and port, and no session context. */
-export function connectionAddArgs({ name, host, port }: ConnectionTarget): string[] {
+/** snow's connection options for the emulator: credentials, host and port, no session context. */
+export function temporaryConnectionArgs({ host, port }: ConnectionTarget): string[] {
   return [
-    "connection",
-    "add",
-    "--connection-name",
-    name,
+    "--temporary-connection",
+    "--account",
+    "test",
     "--user",
     "test",
     "--password",
     "test",
-    "--account",
-    "test",
-    "--port",
-    port,
     "--host",
     host,
-    "--no-interactive",
+    "--port",
+    port,
   ];
 }
 

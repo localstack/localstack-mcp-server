@@ -11,9 +11,11 @@ import {
 import { ResponseBuilder } from "../core/response-builder";
 import { ProFeature } from "../lib/localstack/license-checker";
 import { withToolAnalytics } from "../core/analytics";
-import { connectionAddArgs, noCurrentDatabaseHint } from "../lib/snowflake/snowflake-sql.logic";
+import {
+  noCurrentDatabaseHint,
+  temporaryConnectionArgs,
+} from "../lib/snowflake/snowflake-sql.logic";
 
-const SNOWFLAKE_CONNECTION_NAME = "localstack";
 const SNOWFLAKE_ROUTING_HOST = "snowflake.localhost.localstack.cloud";
 
 function getSnowflakeHost() {
@@ -53,41 +55,13 @@ export const metadata: ToolMetadata = {
   annotations: { title: "LocalStack Snowflake Client" },
 };
 
-async function requireSnowflakeConnectionProfile() {
-  const listResult = await runCommand("snow", ["connection", "list"], { env: { ...process.env } });
-  const listCombined = `${listResult.stdout || ""}\n${listResult.stderr || ""}`.toLowerCase();
-
-  if (listResult.exitCode === 0 && listCombined.includes(SNOWFLAKE_CONNECTION_NAME.toLowerCase())) {
-    return null;
-  }
-
-  const addResult = await runCommand(
-    "snow",
-    connectionAddArgs({
-      name: SNOWFLAKE_CONNECTION_NAME,
-      host: getSnowflakeHost(),
-      port: getSnowflakePort(),
-    }),
-    { env: { ...process.env } }
-  );
-  const combined = `${addResult.stdout || ""}\n${addResult.stderr || ""}`.toLowerCase();
-  const alreadyExists =
-    combined.includes("already exists") ||
-    combined.includes("already configured") ||
-    combined.includes("already present");
-
-  if (alreadyExists) {
-    return null;
-  }
-
-  if (addResult.error || addResult.exitCode !== 0) {
-    return ResponseBuilder.error(
-      "Snowflake Connection Profile Setup Failed",
-      (addResult.stderr || addResult.stdout || addResult.error?.message || "Unknown error").trim()
-    );
-  }
-
-  return null;
+/** `snow sql` over the emulator connection, read when the call is made. */
+function snowSql(args: string[]) {
+  const connection = temporaryConnectionArgs({
+    host: getSnowflakeHost(),
+    port: getSnowflakePort(),
+  });
+  return runCommand("snow", ["sql", ...connection, ...args], { env: { ...process.env } });
 }
 
 export default async function localstackSnowflakeClient({
@@ -104,16 +78,11 @@ export default async function localstackSnowflakeClient({
       requireAuthToken(),
       requireSnowflakeCli(),
       requireProFeature(ProFeature.SNOWFLAKE),
-      requireSnowflakeConnectionProfile(),
     ]);
     if (preflightError) return preflightError;
 
     if (action === "check-connection") {
-      const result = await runCommand(
-        "snow",
-        ["connection", "test", "--connection", SNOWFLAKE_CONNECTION_NAME],
-        { env: { ...process.env } }
-      );
+      const result = await snowSql(["--query", "SELECT CURRENT_VERSION()"]);
 
       if (result.exitCode === 0) {
         return ResponseBuilder.markdown(result.stdout || "");
@@ -121,7 +90,7 @@ export default async function localstackSnowflakeClient({
 
       return ResponseBuilder.error(
         "Connection Check Failed",
-        (result.stderr || result.stdout || "").trim()
+        (result.stderr || result.stdout || result.error?.message || "Unknown error").trim()
       );
     }
 
@@ -134,7 +103,7 @@ export default async function localstackSnowflakeClient({
       );
     }
 
-    const args = ["sql", "--connection", SNOWFLAKE_CONNECTION_NAME];
+    const args: string[] = [];
     if (query) args.push("--query", query);
     if (file_path) args.push("-f", file_path);
     if (database) args.push("--dbname", database);
@@ -142,7 +111,7 @@ export default async function localstackSnowflakeClient({
     if (warehouse) args.push("--warehouse", warehouse);
     if (role) args.push("--rolename", role);
 
-    const result = await runCommand("snow", args, { env: { ...process.env } });
+    const result = await snowSql(args);
     if (result.exitCode === 0) {
       return ResponseBuilder.markdown(result.stdout || "");
     }

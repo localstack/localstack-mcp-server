@@ -305,7 +305,7 @@
           "order": "strict"
         },
         "matchesPattern": [
-          "\"output\":\"(?:[^\"\\\\]|\\\\.)*(?:\\| Status\\s+\\| OK\\s+\\|)",
+          "\"output\":\"(?:[^\"\\\\]|\\\\.)*(?:\\| CURRENT_VERSION\\(\\)\\s+\\|)",
           "\"output\":\"(?:[^\"\\\\]|\\\\.)*(?:\\| CUSTOMERS\\s+\\|)"
         ]
       }
