@@ -115,6 +115,12 @@ export interface NearMiss {
   statement: PolicyStatement;
   omitted_actions?: number;
   reason: "other_action" | "other_resource" | "condition" | "other_principal" | string;
+  /**
+   * Every denied action it applies to, if more than one: inclusive ranges of positions in `explicit_denies` followed
+   * by `implicit_denies`. Missing from an older LocalStack, which lists a near miss per denied action.
+   */
+  pairs?: [number, number][];
+  pair_count?: number;
 }
 
 export interface PolicySuggestion {
@@ -123,6 +129,12 @@ export interface PolicySuggestion {
   entries: SuggestionEntry[];
   hints: SuggestionHint[];
   near_misses?: NearMiss[];
+  /** `near_misses` leaves some out: there are `near_misses_total` */
+  near_misses_truncated?: boolean;
+  near_misses_total?: number;
+  /** How many of the denied actions, explicit denials first, were checked for near misses, if not all */
+  near_misses_pairs_checked?: number;
+  near_misses_failed?: boolean;
 }
 
 export interface IamEvaluationPayload {
@@ -343,21 +355,76 @@ function describeDenyException(exception: DenyException): string {
 const emptiedPolicyAction = (entry: SuggestionEntry): string =>
   entry.replace_with_copy ? "Detach" : "Detach (or delete, if it is inline or resource-based)";
 
-const nearMissNote = ({ action: rawAction, reason, resource }: NearMiss): string => {
-  const action = codeSpan(rawAction);
-  switch (reason) {
-    case "condition":
-      return `allows ${action} on ${codeSpan(resource)}, but only under its Condition`;
-    case "other_action":
-      return `covers ${codeSpan(resource)}, but not ${action}`;
-    case "other_principal":
-      return `allows ${action} on ${codeSpan(resource)}, but for another principal`;
-    case "other_resource":
-      return `allows ${action}, but not on ${codeSpan(resource)}`;
-    default:
-      return `almost allows ${action} on ${codeSpan(resource)} (${escapeText(reason)})`;
+/** How many near misses are listed; LocalStack puts the most useful ones first */
+const NEAR_MISSES_LIMIT = 20;
+/** How many resources a near miss names before it counts the others */
+const NEAR_MISS_RESOURCES_LIMIT = 3;
+
+type DeniedAction = Pick<NearMiss, "action" | "resource">;
+
+/** The denied actions a near miss applies to: the decisions its ranges name, or the one it names itself */
+function nearMissActions(nearMiss: NearMiss, decisions: DeniedAction[]): DeniedAction[] {
+  const ranges: unknown[] = Array.isArray(nearMiss.pairs) ? nearMiss.pairs : [];
+  const denied = ranges.flatMap((range) => {
+    const [first, last] = Array.isArray(range) ? range : [];
+    if (typeof first !== "number" || typeof last !== "number") return [];
+    return decisions.slice(Math.max(first, 0), Math.max(last + 1, 0));
+  });
+  return denied.length > 0 ? denied : [nearMiss];
+}
+
+function nearMissNote(nearMiss: NearMiss, decisions: DeniedAction[]): string {
+  const resourcesByAction = new Map<string, Set<string>>();
+  for (const { action, resource } of nearMissActions(nearMiss, decisions)) {
+    const resources = resourcesByAction.get(action) ?? new Set();
+    resourcesByAction.set(action, resources.add(resource));
   }
-};
+  return [...resourcesByAction]
+    .map(([rawAction, allResources]) => {
+      const action = codeSpan(rawAction);
+      const others = allResources.size - NEAR_MISS_RESOURCES_LIMIT;
+      const named = [...allResources].slice(0, NEAR_MISS_RESOURCES_LIMIT).map(codeSpan).join(", ");
+      const resources = others > 0 ? `${named} and ${others} more` : named;
+      switch (nearMiss.reason) {
+        case "condition":
+          return `allows ${action} on ${resources}, but only under its Condition`;
+        case "other_action":
+          return `covers ${resources}, but not ${action}`;
+        case "other_principal":
+          return `allows ${action} on ${resources}, but for another principal`;
+        case "other_resource":
+          return `allows ${action}, but not on ${resources}`;
+        default:
+          return `almost allows ${action} on ${resources} (${escapeText(nearMiss.reason)})`;
+      }
+    })
+    .join("; ");
+}
+
+/** What the listed near misses leave out, as LocalStack limits their size and the time it looks for them */
+function describeNearMissLimits(
+  suggestion: PolicySuggestion,
+  listed: number,
+  deniedActions: number
+): string {
+  const sentences: string[] = [];
+  const others =
+    Number(suggestion.near_misses_total ?? suggestion.near_misses?.length ?? 0) - listed;
+  if (others > 0) {
+    sentences.push(
+      others === 1
+        ? "1 more near miss is not listed."
+        : `${others} more near misses are not listed.`
+    );
+  }
+  if (suggestion.near_misses_pairs_checked !== undefined) {
+    sentences.push(
+      `Only the first ${escapeText(suggestion.near_misses_pairs_checked)} of ${deniedActions} denied actions were checked for near misses.`
+    );
+  }
+  if (suggestion.near_misses_failed) sentences.push("Near misses could not be determined.");
+  return sentences.join(" ");
+}
 
 const LOCALSTACK_GAP = "LocalStack can't model this yet:";
 
@@ -572,18 +639,20 @@ export function renderSuggestion(payload: IamEvaluationPayload): string {
     );
   }
 
-  const nearMisses = suggestion.near_misses ?? [];
+  const nearMisses = (suggestion.near_misses ?? []).slice(0, NEAR_MISSES_LIMIT);
   if (nearMisses.length > 0) {
     const lines = unique(
       nearMisses.map(
         (nearMiss) =>
-          `- ${describePolicyReference({ ...nearMiss.policy, holder: nearMiss.holder })}, statement at position ${escapeText(nearMiss.statement_index)} (counting from 0) ${nearMissNote(nearMiss)}${nearMiss.omitted_actions ? ` (${escapeText(nearMiss.omitted_actions)} actions of other services left out)` : ""}:\n${indent(jsonBlock(nearMiss.statement))}`
+          `- ${describePolicyReference({ ...nearMiss.policy, holder: nearMiss.holder })}, statement at position ${escapeText(nearMiss.statement_index)} (counting from 0) ${nearMissNote(nearMiss, decisions)}${nearMiss.omitted_actions ? ` (${escapeText(nearMiss.omitted_actions)} actions of other services left out)` : ""}:\n${indent(jsonBlock(nearMiss.statement))}`
       )
     );
     sections.push(
       `These statements almost allow the request, which can help find where their policies are defined:\n${lines.join("\n")}`
     );
   }
+  const nearMissLimits = describeNearMissLimits(suggestion, nearMisses.length, decisions.length);
+  if (nearMissLimits) sections.push(nearMissLimits);
   const alternatives = unique(
     entries
       .filter((entry) => entry.policy_type === "identity")
