@@ -28,3 +28,4 @@ data
 
 # Docs/meta not needed at runtime
 CLAUDE.md
+**/.aws-sam
