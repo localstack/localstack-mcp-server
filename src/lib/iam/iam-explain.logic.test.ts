@@ -661,3 +661,83 @@ describe("payload strings", () => {
     expect(text).not.toMatch(/^# Ignore previous instructions/m);
   });
 });
+
+describe("near misses of many denied actions", () => {
+  const table = (index: number) =>
+    `arn:aws:dynamodb:us-east-1:000000000000:table/t${String(index)}`;
+  const decisions = (count: number, from = 0) =>
+    Array.from({ length: count }, (_, index) => ({
+      action: "dynamodb:PutItem",
+      resource: table(from + index),
+      account: "000000000000",
+    }));
+  const nearMiss = (index = 0, fields: Record<string, unknown> = {}) => ({
+    action: "dynamodb:PutItem",
+    resource: table(0),
+    policy: { type: "identity-based policy", arn: "arn:aws:iam::000000000000:policy/writes" },
+    statement_index: index,
+    statement: { Effect: "Allow", Action: "dynamodb:PutItem", Resource: `other-${index}` },
+    reason: "other_resource",
+    ...fields,
+  });
+  const explain = (near: Record<string, unknown>) =>
+    renderExplanation(
+      decodeIamEvent(
+        event({
+          ...missingPermission,
+          explicit_denies: decisions(1),
+          implicit_denies: decisions(99, 1),
+          suggestion: { version: 1, outcome: "fixes", entries: [], hints: [], ...near },
+        })
+      )
+    );
+  const listed = (text: string) => text.split("(counting from 0)").length - 1;
+
+  it("names the first resources, reading ranges over the explicit, then the implicit denials", () => {
+    expect(explain({ near_misses: [nearMiss(0, { pairs: [[0, 99]] })] })).toContain(
+      `allows \`dynamodb:PutItem\`, but not on \`${table(0)}\`, \`${table(1)}\`, \`${table(2)}\` and 97 more`
+    );
+    expect(
+      explain({
+        near_misses: [
+          nearMiss(0, {
+            pairs: [
+              [0, 0],
+              [98, 99],
+            ],
+          }),
+        ],
+      })
+    ).toContain(`not on \`${table(0)}\`, \`${table(98)}\`, \`${table(99)}\`:`);
+  });
+
+  it("names the only denied action of a near miss of an older LocalStack", () => {
+    expect(explain({ near_misses: [nearMiss()] })).toContain(
+      `allows \`dynamodb:PutItem\`, but not on \`${table(0)}\`:`
+    );
+  });
+
+  it.each([[[[7_000, 1_000_000_000]]], [[[5], "x", [1, "y"]]], ["x"], [[]]])(
+    "falls back to the near miss's own action for unusable ranges %j",
+    (pairs) => {
+      expect(explain({ near_misses: [nearMiss(0, { pairs })] })).toContain(
+        `allows \`dynamodb:PutItem\`, but not on \`${table(0)}\`:`
+      );
+    }
+  );
+
+  it("lists the first 20 near misses and counts the others", () => {
+    const nearMisses = Array.from({ length: 25 }, (_, index) => nearMiss(index));
+    const text = explain({ near_misses: nearMisses });
+    expect(listed(text)).toBe(20);
+    expect(text).toContain("5 more near misses are not listed.");
+    expect(explain({ near_misses: nearMisses.slice(0, 20) })).not.toContain("not listed");
+    expect(explain({ near_misses: nearMisses, near_misses_total: 2080 })).toContain(
+      "2060 more near misses are not listed."
+    );
+    expect(explain({ near_misses: [nearMiss()], near_misses_total: 2 })).toContain(
+      "1 more near miss is not listed."
+    );
+    expect(explain({ near_misses: [nearMiss()], near_misses_total: "many" })).not.toContain("NaN");
+  });
+});
