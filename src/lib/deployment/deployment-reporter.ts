@@ -1,7 +1,13 @@
 import { DeploymentEvent } from "./deployment-utils";
 
-export function formatDeploymentReport(baseTitle: string, events: DeploymentEvent[]): string {
+/** `preface` is markdown, already escaped, placed under the title before any step */
+export function formatDeploymentReport(
+  baseTitle: string,
+  events: DeploymentEvent[],
+  preface = ""
+): string {
   let report = `# ${baseTitle}\n\n`;
+  if (preface) report += `${preface}\n\n`;
 
   for (const event of events) {
     switch (event.type) {
