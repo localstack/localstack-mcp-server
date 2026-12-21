@@ -1414,23 +1414,23 @@
   integrity sha512-SEeaJLb3qBNF/OaXnaR1NmmBbFYk1zC0ZH/52fATcRPLFg/p791YrcyFFy44Bo9sLaGuSuLp5Q6axbb/O+v/RA==
 
 "@playwright/test@^1.64.1":
-  version "1.65.2"
-  resolved "https://registry.yarnpkg.com/@playwright/test/-/test-1.65.2.tgz#7fc283a18f48fded9224827224af44c965aa0b41"
-  integrity sha512-YCNiTHPXCL7V3SOXfjAW27WcmwhqtInvsSbz8by1nRKZ7n6/GGgZfXtEx2ALLs+yUpiMptPFCT9V4HskTVw8Tg==
+  version "1.66.0"
+  resolved "https://registry.yarnpkg.com/@playwright/test/-/test-1.66.0.tgz#2106564bf02e6fa8ce633f221c06710e6839ae8e"
+  integrity sha512-P+EWb/ZNUIcVi5ohPAEZaNk1udV7Q+aW+AuQ4P2QKKOrU90AGjBL4TV0zZKNTON7KkEX6i7OQJisgwIqfozbAw==
   dependencies:
-    playwright "1.65.2"
+    playwright "1.66.0"
 
-"@posthog/core@^1.71.5":
-  version "1.73.3"
-  resolved "https://registry.yarnpkg.com/@posthog/core/-/core-1.73.3.tgz#d3914142946701a600082e61488ee6f5a2a5d244"
-  integrity sha512-I9ubfhjJKSYHrVYHP5rlJlYi9CGWrfoLRlqkmHY2Pv+LdpXy69Xuc1d97jq3PkRvom3keBz90xIvvEt0ksC2Cg==
+"@posthog/core@^1.73.2":
+  version "1.74.1"
+  resolved "https://registry.yarnpkg.com/@posthog/core/-/core-1.74.1.tgz#e99b41f7dd3a354fdbed0b86efddb4819baf748a"
+  integrity sha512-OTUJvP0UNvIKsrdlbKDswik6oH9AyyCKGbfekdvgqMrEcxrQ3NlAJopP2zyS6rfOLbE6ct8C4GNgRGVx1Dg2Fw==
   dependencies:
-    "@posthog/types" "^1.429.0"
+    "@posthog/types" "^1.430.2"
 
-"@posthog/types@^1.429.0":
-  version "1.429.0"
-  resolved "https://registry.yarnpkg.com/@posthog/types/-/types-1.429.0.tgz#bb1cb8d78a7f2cfa58345b44b39c703ee9baa805"
-  integrity sha512-PjlCxurkPXpBjozGGR560r7qEfFXGQqYd5f2JHTH0Y5u9YCa6BJjSHQ1kt983pdBk27z/HLpSpxx3F4nvRmkSw==
+"@posthog/types@^1.430.2":
+  version "1.430.2"
+  resolved "https://registry.yarnpkg.com/@posthog/types/-/types-1.430.2.tgz#e636d1e3bbbfffb69542cb247a0c2f33243a356f"
+  integrity sha512-lArG9BNKELOS0nf2POs5muxeouUjc8ZkLx/Dy5dVk0dLoL5v8UygaySyGfMdTlw9GsbLRspNVw+0Ctz86rYwCA==
 
 "@protobufjs/aspromise@^1.1.1", "@protobufjs/aspromise@^1.1.2":
   version "1.1.2"
@@ -1886,9 +1886,9 @@
   integrity sha512-UycprH3T6n3jH0k44NHMa7pnFHGu/N05MjojYr+Mc6I7obkoLIJujSWwin1pCvdy/eOxrI/l3uDLQsmcrOb4ug==
 
 "@xmcp-dev/compiler@^1.9.0":
-  version "1.14.0"
-  resolved "https://registry.yarnpkg.com/@xmcp-dev/compiler/-/compiler-1.14.0.tgz#170cb424f347edffbf8c592919ffb86001f3ee71"
-  integrity sha512-oF4ZJWLC30Ap4IjJ344MCX8BAdienv/bP/2CrarEseIzBjJcsW/qAvFvBQqYQxd/K7LxLBAlSapoC/fa+EjWpQ==
+  version "1.15.0"
+  resolved "https://registry.yarnpkg.com/@xmcp-dev/compiler/-/compiler-1.15.0.tgz#9b9b6ee1321902d33ddaa68188b60abe16c84aca"
+  integrity sha512-RkradAjUKEwIc6zGld20aDoWc7WbVkFXmpzvFkwxFRsgJ2I1Xuv7G3+a0lBrPc3zLOIYqyZcynaeuRPnV++BkA==
   dependencies:
     "@rspack/core" "^2.3.2"
     postcss-loader "^8.2.1"
@@ -4654,17 +4654,17 @@ pkg-dir@^4.2.0:
   dependencies:
     find-up "^4.0.0"
 
-playwright-core@1.65.2:
-  version "1.65.2"
-  resolved "https://registry.yarnpkg.com/playwright-core/-/playwright-core-1.65.2.tgz#10b242db00a3cf9d01d2cc38cd91afb66664be6c"
-  integrity sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==
+playwright-core@1.66.0:
+  version "1.66.0"
+  resolved "https://registry.yarnpkg.com/playwright-core/-/playwright-core-1.66.0.tgz#ecaf760ace3fb26b085d7c8210b0e875eb1bd3b4"
+  integrity sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA==
 
-playwright@1.65.2:
-  version "1.65.2"
-  resolved "https://registry.yarnpkg.com/playwright/-/playwright-1.65.2.tgz#0d52d659720f7bd5fe1bfd26602c442092e23487"
-  integrity sha512-Bfg9lfUnqknFzjWrvz2GMckl656TWYwDHiR+T8MQK1V+Sp1D+ODuxpcsnMQ31BYH+LBiKs6kXRMInesqO8F41w==
+playwright@1.66.0:
+  version "1.66.0"
+  resolved "https://registry.yarnpkg.com/playwright/-/playwright-1.66.0.tgz#af7fb9de33575fc5561b106dfb8e51f0faf17cda"
+  integrity sha512-GG19jftmeefQi14e+ovv4xQP+ZSZubqV7ZMcszvP27vE9Ke2SX/RlwmToHvq+IWCTZnidHuEWgdG3j8tqgwTfg==
   dependencies:
-    playwright-core "1.65.2"
+    playwright-core "1.66.0"
 
 postcss-loader@^8.2.1:
   version "8.2.1"
@@ -4675,17 +4675,17 @@ postcss-loader@^8.2.1:
     jiti "^2.5.1"
     semver "^7.6.2"
 
-posthog-node@6.8.2:
-  version "6.8.2"
-  resolved "https://registry.yarnpkg.com/posthog-node/-/posthog-node-6.8.2.tgz#52a85447883095302ddb898400db18319fe540a1"
-  integrity sha512-qfCAmnR4uM7y1yR9rriqFTcVB0bp4o2TOPdl/WgR2lBYuwaaI2L+u/TNpoFa99FQTA/0SLEyOIxYDzHuR5JfBg==
+posthog-node@6.9.2:
+  version "6.9.2"
+  resolved "https://registry.yarnpkg.com/posthog-node/-/posthog-node-6.9.2.tgz#3260b9a8d51a7614befc0a8523867a08084b8f02"
+  integrity sha512-eaoUPQ0gQ1xfdtNZB6wuzAXwbxFJvNGHA8jX+JG5M+C0+sBWfgkghELwRR0I9IU3grrsIbshI4qBujwK77NrYQ==
   dependencies:
-    "@posthog/core" "^1.71.5"
+    "@posthog/core" "^1.73.2"
 
 prettier@^3.9.10:
-  version "3.10.2"
-  resolved "https://registry.yarnpkg.com/prettier/-/prettier-3.10.2.tgz#b5cecbafb490b54f749723ca735ee3407a5834c9"
-  integrity sha512-VQGIFOC0JNYLvfT57+Tre9wvgpc1Njx0JcnTDwRD6IFQGPTfPMghvi2A7gSwa/I0emKTK4KpBIN4mWYHyCDNDQ==
+  version "3.10.3"
+  resolved "https://registry.yarnpkg.com/prettier/-/prettier-3.10.3.tgz#8f1122175905f7538bb46dd98520d4c256a97431"
+  integrity sha512-BTnIlluKDaNehpeqxmLdnGWzqQymkp9A7bk0oPcKBeXaTGreVa0Kc/Wmu/T1baKNCbxvDPBVCaRP4ZGCfL16QA==
 
 pretty-format@30.4.1, pretty-format@^30.0.0:
   version "30.4.1"
@@ -5583,9 +5583,9 @@ wsl-utils@^0.1.0:
     is-wsl "^3.1.0"
 
 xmcp@^1.9.0:
-  version "1.14.0"
-  resolved "https://registry.yarnpkg.com/xmcp/-/xmcp-1.14.0.tgz#af6cf7ff1ff6371ff29b0344c5e1e5e395e71f80"
-  integrity sha512-pJpu3TWBV9lSXOJfM1+xvIRepgyQ0ZaVHaNhUPl66Ig29BKa3+QzJdrrVeYGd2z7Xh1QuiCh9rtj4BLtpJMGLg==
+  version "1.15.0"
+  resolved "https://registry.yarnpkg.com/xmcp/-/xmcp-1.15.0.tgz#e457b438ef0993b1cb2f1cf6b1ce54ad536fa345"
+  integrity sha512-0/7xvAWYDbYugSMptCvOUpi/zwPV4diEZtxl9Y0z17cVe8R9SbsXpZejt/9oHJhgUWMyELmtHfvsssoYaKtoRA==
 
 xml-naming@^0.3.0:
   version "0.3.0"
