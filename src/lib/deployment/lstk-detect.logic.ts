@@ -7,7 +7,7 @@ import { codeSpan, escapeText } from "../iam/iam-explain.logic";
  * module only builds the command line, reads lstk's JSON and renders it.
  *
  * lstk documents no schema for this output. The types below are written from observed responses
- * of lstk 1.5.0 and 2.0.0 (`lstk --json deploy detect`), which print the same envelope.
+ * of lstk 1.5.0, 2.0.0 and 2.1.3 (`lstk --json deploy detect`), which print the same envelope.
  */
 
 export const DETECT_SCHEMA_VERSION = 1;

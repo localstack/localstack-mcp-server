@@ -11,7 +11,7 @@ import {
   type DetectData,
 } from "./lstk-detect.logic";
 
-// Fixtures: `lstk --json deploy detect` output observed from lstk 1.5.0 and 2.0.0.
+// Fixtures: `lstk --json deploy detect` output observed from lstk 1.5.0, 2.0.0 and 2.1.3.
 const envelope = (data: unknown) =>
   JSON.stringify({
     schemaVersion: 1,

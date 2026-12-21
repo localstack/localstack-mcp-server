@@ -183,7 +183,7 @@ describe("localstack-deployer CloudFormation actions", () => {
   });
 });
 
-// `lstk --json deploy detect` answers, as lstk 1.5.0 and 2.0.0 print them.
+// `lstk --json deploy detect` answers, as lstk 1.5.0, 2.0.0 and 2.1.3 print them.
 const detectJson = (data: unknown) =>
   JSON.stringify({
     schemaVersion: 1,
