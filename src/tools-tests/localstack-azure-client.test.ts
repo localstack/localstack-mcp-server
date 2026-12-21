@@ -89,4 +89,23 @@ describe("localstack-azure-client", () => {
     expect(preflight.requireAzureCliConfigured).toHaveBeenCalledWith(signal);
     expect(runAzCommand).toHaveBeenCalledWith(["group", "list"], { signal });
   });
+
+  test("a timed-out deploy returns an error naming --async true for functionapp and webapp deploy", async () => {
+    jest.mocked(runAzCommand).mockResolvedValueOnce({
+      exitCode: null,
+      stdout: "",
+      stderr: "",
+      timedOut: true,
+      aborted: false,
+      truncated: false,
+    });
+    const answer = await call(
+      "functionapp deploy --resource-group local-rg --name fn --src-path app.zip --type zip"
+    );
+    expect(answer.isError).toBe(true);
+    expect(text(answer)).toContain("Command Timed Out");
+    expect(text(answer)).toContain("within 300 s");
+    expect(text(answer)).toContain("LOCALSTACK_AZ_TIMEOUT_SECONDS");
+    expect(text(answer)).toContain("`functionapp deploy` and `webapp deploy` use `--async true`");
+  });
 });

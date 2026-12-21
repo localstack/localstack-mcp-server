@@ -5,6 +5,7 @@
 - The tool keeps its own Azure CLI profile (`LOCALSTACK_AZ_CONFIG_DIR`), logged in to the emulator with a dummy account, so your own Azure login is never used or changed.
 - It uses your Azure CLI extensions: install one with `az extension add --name <extension>`.
 - Bicep templates need the `bicep` binary on your `PATH` (for example `brew install bicep` or `winget install Microsoft.Bicep`).
+- The first code deployment (`az functionapp deploy`, `az webapp deploy`) downloads the build image (and, for Function Apps, the Functions extension bundle) once, so a cold run can take far longer than the default 300 s timeout (`LOCALSTACK_AZ_TIMEOUT_SECONDS`). Pass `--async true` (neither command has `--no-wait`) or raise `LOCALSTACK_AZ_TIMEOUT_SECONDS`.
 - Relative file paths in commands resolve against `LOCALSTACK_AZ_WORKDIR`, by default the directory the MCP client starts the server in.
 - For an operation that has no `az` command, use [`az rest`](https://learn.microsoft.com/cli/azure/reference-index#az-rest), which sends a raw HTTP request to the Azure API. Give it a relative URL, such as `/subscriptions/{subscriptionId}/resourcegroups?api-version=2021-04-01`. A `management.azure.com` URL is turned into a relative one. Any other absolute URL must be https on a `localhost.localstack.cloud` name, such as `https://azure.localhost.localstack.cloud:4566/...`, the names the emulator's certificate is for.
 - `az` reaches only the emulator: see [What `az` can reach](#what-az-can-reach).
